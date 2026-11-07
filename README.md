@@ -165,7 +165,7 @@ When the server stops responding, **Force stop** sends SIGINT to every running `
 
 The panel password of `config.env` logs in the **root** user, which can do everything and is the only one to open the **Users** menu (the people icon in the header). Other people log in through a login system set up by the system administrator, and only get what root grants them.
 
-**Login systems.** They're listed in `login-providers.json` in the panel directory (`/home/arma/panel/login-providers.json` with the installer's defaults): copy `login-providers.example.json`, fill it in, `chmod 600` it (it holds the client secret) and restart the panel. Each one adds a "Log in with ..." button to the login page; the root password stays available below them. For now the panel supports OAuth2 login systems (authorization code flow, with PKCE):
+**Login systems.** They're listed in `login-providers.json` in the panel directory (`/home/arma/panel/login-providers.json` with the installer's defaults): copy `login-providers.example.json` from the repository (the installer doesn't put it there), fill it in, `chmod 600` it (it holds the client secret) and restart the panel. Each one adds a "Log in with ..." button to the login page; the root password stays available below them. For now the panel supports OAuth2 login systems (authorization code flow, with PKCE):
 
 | Key | |
 |---|---|
