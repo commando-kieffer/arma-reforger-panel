@@ -20,6 +20,7 @@ A lightweight, self-hosted web panel for managing your **Arma Reforger dedicated
 - **Mod sets** — Keep several named mod lists and pick the one the server loads at its next start; add, remove or import Workshop mods in each, and delete downloaded mods from the server's disk
 - **Config editor** — Edit server name, scenario, passwords, max players, server browser visibility and crossplay without touching the filesystem; changes in any card are saved together from a bar at the bottom of the page
 - **config.json editor** — Edit the whole `config.json` for the settings the cards don't cover (ACE settings, for example), checked as you type before it can be saved
+- **Users** — Log in with your own login system (OAuth2, e.g. a XenForo forum) besides the root password, with per-user capabilities set by root
 - **PWA support** — Installable as a native app on Android and iOS
 - **English and French** — Switch the interface language from the panel header or the login screen
 - **Single config file** — All settings in one `config.env`, no code editing required
@@ -91,7 +92,7 @@ git pull
 sudo bash install.sh --update
 ```
 
-This copies updated panel files and restarts the service. Your `config.env` is preserved.
+This copies updated panel files and restarts the service. Your `config.env`, `login-providers.json` and `users.json` are preserved.
 
 ---
 
@@ -159,6 +160,59 @@ The server icon in the header opens the **Server maintenance** menu, which holds
 **Update the server** runs SteamCMD as the installer does (`+force_install_dir <SERVER_DIR> +login anonymous +app_update 1874900 +quit`), with its output shown live. The server has to be stopped first, and can't be started until the update has ended. The update counts as done only when SteamCMD prints its success line for the app (`Success! App '1874900' fully installed.` or `... already up to date.`); the installed build before and after is read from `steamapps/appmanifest_1874900.acf` in the server directory. **Verify every installed file** adds `validate`, which also downloads again any damaged file but takes longer. SteamCMD is looked for at `STEAMCMD` in `config.env` (default `/home/arma/steamcmd/steamcmd.sh`, where the installer puts it). An update still running after 2 hours is stopped. Mods aren't updated here: the server downloads their updates when it starts.
 
 When the server stops responding, **Force stop** sends SIGINT to every running `ArmaReforgerServer` process, then SIGKILL to the ones still there after 10 seconds. The game may not get to save, so it's only for when Stop doesn't work. If the server was started by the `arma-server` systemd service, which restarts it after a crash, the service may start it again within 10 seconds: `sudo systemctl stop arma-server` keeps it stopped.
+
+### Users, login systems and capabilities
+
+The panel password of `config.env` logs in the **root** user, which can do everything and is the only one to open the **Users** menu (the people icon in the header). Other people log in through a login system set up by the system administrator, and only get what root grants them.
+
+**Login systems.** They're listed in `login-providers.json` in the panel directory (`/home/arma/panel/login-providers.json` with the installer's defaults): copy `login-providers.example.json`, fill it in, `chmod 600` it (it holds the client secret) and restart the panel. Each one adds a "Log in with ..." button to the login page; the root password stays available below them. For now the panel supports OAuth2 login systems (authorization code flow, with PKCE):
+
+| Key | |
+|---|---|
+| `id` | Short name used in the URLs and to identify users: lowercase letters, digits and dashes |
+| `type` | `"oauth2"` |
+| `label` | Shown on the login button |
+| `client_id`, `client_secret` | Given by the login system; leave the secret out for a public client |
+| `authorize_url`, `token_url`, `userinfo_url` | The login system's endpoints |
+| `scope` | The scopes asked for, separated by spaces |
+| `user_id_field`, `user_name_field` | Where the userinfo answer holds a unique, stable user ID and the name to show, as a dotted path (`me.user_id`) |
+| `redirect_uri` | `https://<panel address>/login/oauth/<id>/callback`, registered the same way in the login system |
+| `pkce` | Optional, `true` by default |
+
+An entry with a mistake is left out, and `journalctl -u arma-panel` says why. The panel only uses the login system to learn who logs in: the access token is used once to read the user ID and name, and isn't kept.
+
+**XenForo** (2.3 and later) is an OAuth2 provider. In its admin control panel, add an OAuth2 client with:
+
+- **Client type**: Confidential (the panel keeps the secret on the server).
+- **Redirect URIs**: the `redirect_uri` of `login-providers.json`, exactly, e.g. `https://panel.example.com/login/oauth/forum/callback`. XenForo compares the whole URI.
+- **Homepage URL** and **Image URL**: optional.
+- **Scopes**: only `user:read`. The panel only calls `index.php?api/me`, which gives the user ID and name.
+- **Client is active**: ticked.
+
+Then copy the client ID and secret into `login-providers.json`; `login-providers.example.json` already has XenForo's endpoints (`index.php?oauth2/authorize`, `index.php?api/oauth2/token` and `index.php?api/me`). A user logging in for the first time is asked by the forum to authorize the panel.
+
+The panel sends the token to `api/me` in an `Authorization: Bearer` header. When the forum runs on Apache with PHP as (Fast)CGI, Apache doesn't pass that header to PHP: uncomment the line `RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]` in XenForo's `.htaccess`. To check, `curl -i -H "Authorization: Bearer test" "https://forum.example.com/index.php?api/me"` must answer HTTP 401 (the token is refused). HTTP 400 with `no_api_key_in_request` means the header doesn't reach XenForo, and logins fail.
+
+**Users.** The first time someone logs in, the panel records them in `users.json` (by login system and user ID) with `CAN_READ_SERVER_STATUS` only. Root ticks what each user may do in the Users menu; a change applies to their next request, and a reload shows it. What a user can't see is replaced by a lock, and the actions they can't take are disabled; the server checks every request anyway. Removing a user logs them out at once, but they can log in again and start over with the default capability. Removing a login system from `login-providers.json` logs out its users.
+
+**Capabilities.** Each one comes with the ones it requires: ticking it ticks them. The sensitive ones reveal secrets, delete data or affect everyone.
+
+| Capability | Allows | Requires |
+|---|---|---|
+| `CAN_READ_SERVER_STATUS` | Status card, CPU and RAM charts, player count | — |
+| `CAN_CONTROL_SERVER` | Start, stop, restart | `CAN_READ_SERVER_STATUS` |
+| `CAN_MAINTAIN_SERVER` (sensitive) | Server menu: SteamCMD update, force stop | `CAN_READ_SERVER_STATUS` |
+| `CAN_READ_PLAYERS` | Names and identity IDs of the players | `CAN_READ_SERVER_STATUS` |
+| `CAN_KICK_PLAYERS` | Kick | `CAN_READ_PLAYERS` |
+| `CAN_READ_LOGS` | Live log, past sessions | `CAN_READ_SERVER_STATUS` |
+| `CAN_READ_SERVER_CONFIG` | Server, gameplay, mods and persistence cards, without the passwords | `CAN_READ_SERVER_STATUS` |
+| `CAN_EDIT_SERVER_CONFIG` | Change the server, gameplay and persistence settings, passwords excepted | `CAN_READ_SERVER_CONFIG` |
+| `CAN_EDIT_MODS` | Mod sets, the set in use, removing downloaded mods | `CAN_READ_SERVER_CONFIG` |
+| `CAN_FLUSH_SAVES` (sensitive) | Flush the session saves | `CAN_READ_SERVER_CONFIG` |
+| `CAN_READ_SERVER_CONFIG_PASSWORDS` (sensitive) | See the game and admin passwords | `CAN_READ_SERVER_CONFIG` |
+| `CAN_EDIT_SERVER_CONFIG_PASSWORDS` (sensitive) | Change them | `CAN_EDIT_SERVER_CONFIG`, `CAN_READ_SERVER_CONFIG_PASSWORDS` |
+| `CAN_EDIT_CONFIG_FILE` (sensitive) | The config.json editor: every setting, RCON password included | `CAN_EDIT_SERVER_CONFIG_PASSWORDS`, `CAN_EDIT_MODS` |
+| `CAN_MANAGE_PANEL_SETTINGS` (sensitive) | Panel settings: style, uploaded styles, logo and icons, for everyone | `CAN_READ_SERVER_STATUS` |
 
 ### Saving changes
 
@@ -273,7 +327,8 @@ arma-reforger-panel/
 │   ├── config.py                # Settings loaded from config.env
 │   ├── i18n.py                  # Translation helpers
 │   ├── translations/            # en.json, fr.json
-│   ├── security.py              # Auth, CSRF, rate limiting, headers
+│   ├── capabilities.py          # What a user can be allowed to do
+│   ├── security.py              # Auth, access rules, CSRF, rate limiting, headers
 │   ├── routes/                  # Blueprints: pages, auth, status, server, config, mods, persistence, scenarios
 │   └── services/                # Server process, config.json, metrics, logs, mods and mod sets, saves, scenario discovery
 ├── templates/
@@ -292,6 +347,7 @@ arma-reforger-panel/
 ├── tests/                   # Unit tests (standard library unittest)
 ├── config.env               # Your local config (excluded from git)
 ├── config.env.example       # Config template
+├── login-providers.example.json  # Login system template (OAuth2, XenForo)
 ├── install.sh               # All-in-one installer
 └── README.md
 ```

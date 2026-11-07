@@ -11,3 +11,5 @@ modsets/
 panel-settings.json
 custom-themes/
 custom-branding/
+users.json
+login-providers.json

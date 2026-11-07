@@ -127,6 +127,29 @@ body {
 
 .modal .field-warning { margin-bottom: 0; }
 
+/* Users menu: one entry per user, opened to tick their capabilities */
+.modal--wide { width: min(780px, calc(100% - 2rem)); }
+.users-list { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; }
+.user-entry { padding: 0.6rem 0.75rem; border: 1px solid var(--line); }
+.user-entry > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  list-style: none;
+  cursor: pointer;
+}
+.user-entry > summary::-webkit-details-marker { display: none; }
+.user-entry > summary::before { content: '[+]'; color: var(--green); }
+.user-entry[open] > summary::before { content: '[-]'; }
+.user-name { font-weight: 700; font-size: 13px; color: var(--fg); }
+.user-meta { font-size: 11px; color: var(--fg-dim); }
+.user-capabilities { display: flex; flex-direction: column; gap: 0.45rem; margin-top: 0.75rem; }
+.capability { display: flex; align-items: flex-start; gap: 0.6rem; font-size: 12px; cursor: pointer; }
+.capability input { width: auto; margin: 0.15rem 0 0; padding: 0; accent-color: var(--green); }
+.capability-desc { display: block; color: var(--fg-dim); }
+.badge.badge--sensitive { background-color: var(--red); }
+
 .theme-actions { display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem; margin-top: 0.6rem; }
 
 .theme-upload { display: flex; flex-direction: column; gap: 0.9rem; }

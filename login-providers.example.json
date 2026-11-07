@@ -1,0 +1,18 @@
+{
+	"providers": [
+		{
+			"id": "forum",
+			"type": "oauth2",
+			"label": "our forum",
+			"client_id": "CLIENT_ID_GIVEN_BY_XENFORO",
+			"client_secret": "CLIENT_SECRET_GIVEN_BY_XENFORO",
+			"authorize_url": "https://forum.example.com/index.php?oauth2/authorize",
+			"token_url": "https://forum.example.com/index.php?api/oauth2/token",
+			"userinfo_url": "https://forum.example.com/index.php?api/me",
+			"scope": "user:read",
+			"user_id_field": "me.user_id",
+			"user_name_field": "me.username",
+			"redirect_uri": "https://panel.example.com/login/oauth/forum/callback"
+		}
+	]
+}

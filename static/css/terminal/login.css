@@ -78,6 +78,21 @@
 
 .login-form .btn { margin-top: 0.75rem; }
 
+/* Login systems (login-providers.json), above the root password */
+.login-providers { display: flex; flex-direction: column; gap: 0.5rem; width: 100%; }
+.login-form .login-provider { margin-top: 0; text-align: center; }
+.login-or {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0.9rem 0 0.25rem;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+.login-or::before,
+.login-or::after { content: ''; flex: 1; border-top: 1px dashed var(--line-strong); }
+
 .error {
   margin-top: 0.5rem;
   padding: 0.35rem 0.6rem;

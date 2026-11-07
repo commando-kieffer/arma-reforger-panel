@@ -17,7 +17,8 @@ import { initServerControl } from './server-control.js';
 import { initServerMenu } from './server-menu.js';
 import { initSettings } from './settings.js';
 import { fetchStatus, startCountdown } from './status.js';
-import { can } from './user.js';
+import { can, user } from './user.js';
+import { initUsers } from './users.js';
 
 const readsStatus = can('CAN_READ_SERVER_STATUS');
 const readsConfig = can('CAN_READ_SERVER_CONFIG');
@@ -45,6 +46,7 @@ if (readsStatus) initPlayers();
 
 initChanges();
 document.getElementById('btn-logout').addEventListener('click', doLogout);
+if (user.root) initUsers();
 if (can('CAN_MAINTAIN_SERVER')) initServerMenu();
 if (can('CAN_MANAGE_PANEL_SETTINGS')) initSettings();
 initLanguageSwitch();

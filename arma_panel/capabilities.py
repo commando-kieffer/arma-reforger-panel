@@ -71,6 +71,17 @@ ALL = frozenset(BY_NAME)
 DEFAULT = frozenset({READ_SERVER_STATUS})
 
 
+def effective(names):
+    """The capabilities of `names` that are known and whose requirements are
+    held too, for lists read from a file someone may have edited by hand."""
+    held = set()
+    # Requirements come first in CAPABILITIES, so one pass is enough.
+    for capability in CAPABILITIES:
+        if capability.name in names and all(required in held for required in capability.requires):
+            held.add(capability.name)
+    return frozenset(held)
+
+
 def missing_requirements(names):
     """[(capability, required capability)] for each requirement `names`
     doesn't include. Requirements are checked one level deep: when every

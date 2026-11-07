@@ -27,6 +27,11 @@
     </div>
     <img class="header-logo" src="/branding/banner-logo.png" data-branding="banner-logo.png" alt="{{ t('common.logo_alt') }}">
     <div class="header-actions">
+      {% if user.is_root %}
+      <button type="button" class="icon-btn" id="btn-users" aria-haspopup="dialog" aria-label="{{ t('users.title') }}" title="{{ t('users.title') }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      </button>
+      {% endif %}
       <button type="button" class="icon-btn" id="btn-server-menu" aria-haspopup="dialog" aria-label="{{ t('server_menu.title') }}" title="{{ t('server_menu.title') }}"{% if not can('CAN_MAINTAIN_SERVER') %} disabled{% endif %}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
       </button>
@@ -487,7 +492,7 @@
 </div>
 
 <footer class="site-footer">
-  <p>{{ t('footer.refresh_in') }} <span id="refresh-timer">10</span>{{ t('footer.seconds_unit') }} &nbsp;|&nbsp; Panel v3.0</p>
+  <p>{{ t('footer.logged_in_as', name=user.name) }} &nbsp;|&nbsp; {{ t('footer.refresh_in') }} <span id="refresh-timer">10</span>{{ t('footer.seconds_unit') }} &nbsp;|&nbsp; Panel v3.0</p>
 </footer>
 
 {% if can('CAN_MANAGE_PANEL_SETTINGS') %}
@@ -591,6 +596,21 @@
       </div>
       <div class="update-result" id="force-stop-result" role="status" hidden></div>
     </div>
+  </div>
+</dialog>
+{% endif %}
+
+{% if user.is_root %}
+<dialog class="modal modal--wide" id="users-dialog" aria-labelledby="users-dialog-title">
+  <div class="modal-form">
+    <div class="modal-header">
+      <h2 class="card-title" id="users-dialog-title">{{ t('users.title') }}</h2>
+      <button type="button" class="modal-close" data-dialog-close aria-label="{{ t('settings.close') }}">✕</button>
+    </div>
+    <p class="card-description">{{ t('users.description') }}</p>
+    <div class="field-warning" id="users-no-providers" hidden>{{ t('users.no_providers') }}</div>
+    <div class="field-warning" id="users-error" role="alert" hidden></div>
+    <div class="users-list" id="users-list"></div>
   </div>
 </dialog>
 {% endif %}

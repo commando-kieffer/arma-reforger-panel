@@ -1,7 +1,7 @@
 """Flask blueprints, one per area of the panel."""
 
 from . import (auth, branding, logs, monitoring, mods, pages, persistence, scenarios, server,
-               server_config, settings, themes, workshop)
+               server_config, settings, themes, users, workshop)
 
 BLUEPRINTS = (
     pages.bp,
@@ -17,6 +17,7 @@ BLUEPRINTS = (
     workshop.bp,
     persistence.bp,
     scenarios.bp,
+    users.bp,
 )
 
 

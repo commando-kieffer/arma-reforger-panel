@@ -103,6 +103,21 @@
 
 .login-form .btn { margin-top: 0.75rem; }
 
+/* Login systems (login-providers.json), above the root password */
+.login-providers { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.login-form .login-provider { margin-top: 0; text-align: center; }
+.login-or {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 10px 0 2px;
+  font-size: 11px;
+  color: #D6E2FF;
+}
+.login-or::before,
+.login-or::after { content: ''; flex: 1; border-top: 1px solid rgba(255, 255, 255, 0.35); }
+
 /* A yellow balloon tip. */
 .error {
   margin-top: 0.5rem;

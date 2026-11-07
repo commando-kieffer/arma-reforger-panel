@@ -19,7 +19,6 @@ def inject_theme():
 @requires(MANAGE_PANEL_SETTINGS)
 @csrf_protected
 def save_settings():
-    # Any logged-in user for now; to be limited to admins once the panel has them.
     data = request.get_json(silent=True) or {}
     _, error = attempt(lambda: panel_settings.set_theme(data.get("theme")),
                        write_failed="api.settings_write_failed")

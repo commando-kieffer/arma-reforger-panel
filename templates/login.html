@@ -22,12 +22,21 @@
       <form class="login-form" id="login-form">
         <div class="login-tag">{{ t('common.panel_tag') }}</div>
         <h1 class="login-title">Arma Reforger</h1>
+        {#- The login systems of login-providers.json, then the root password, always there. #}
+        {%- if providers %}
+        <div class="login-providers">
+          {%- for provider in providers %}
+          <a class="btn btn-light login-provider" href="/login/oauth/{{ provider.id }}">{{ t('login.with', provider=provider.label) }}</a>
+          {%- endfor %}
+        </div>
+        <div class="login-or">{{ t('login.or_root') }}</div>
+        {%- endif %}
         <div class="field">
-          <label for="pwd">{{ t('login.password_label') }}</label>
-          <input type="password" id="pwd" placeholder="{{ t('login.password_placeholder') }}" autocomplete="current-password" autofocus />
+          <label for="pwd">{{ t('login.root_password_label' if providers else 'login.password_label') }}</label>
+          <input type="password" id="pwd" placeholder="{{ t('login.password_placeholder') }}" autocomplete="current-password"{% if not providers %} autofocus{% endif %} />
         </div>
         <button type="submit" class="btn btn-light" id="btn-login">{{ t('login.submit') }}</button>
-        <p class="error" id="err" role="alert"></p>
+        <p class="error" id="err" role="alert">{{ error or '' }}</p>
       </form>
     </div>
     <div class="login-foot">

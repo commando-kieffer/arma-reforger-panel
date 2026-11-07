@@ -26,7 +26,14 @@
     "password_placeholder": "Enter password...",
     "submit": "Log in",
     "invalid_password": "Invalid password",
-    "too_many_attempts": "Too many attempts — wait a minute and retry"
+    "too_many_attempts": "Too many attempts — wait a minute and retry",
+    "with": "Log in with {provider}",
+    "or_root": "or as root",
+    "root_password_label": "Root password",
+    "oauth_expired": "The login took too long, or was started in another tab. Try again.",
+    "oauth_denied": "{provider} didn't confirm the login.",
+    "oauth_failed": "Logging in with {provider} failed. The panel's log has the details.",
+    "users_unreadable": "The panel couldn't record the login. The panel's log has the details."
   },
   "panel": {
     "title": "Arma Reforger — Management Panel",
@@ -80,6 +87,40 @@
   "server_menu": {
     "title": "Server maintenance",
     "description": "Actions that leave the server unavailable for a while. Each one asks for confirmation first."
+  },
+  "users": {
+    "title": "Users",
+    "description": "People who logged in with a login system of login-providers.json. A new user only gets CAN_READ_SERVER_STATUS: tick what each one may do. A change applies to their next request; they reload the page to see it.",
+    "no_providers": "No login system is set up, so only root can log in. See \"Login systems\" in the README.",
+    "empty": "Nobody has logged in with a login system yet.",
+    "meta": "{provider} · last login {date}",
+    "provider_missing": "login system no longer set up",
+    "count": {
+      "one": "{count} capability",
+      "other": "{count} capabilities"
+    },
+    "sensitive": "sensitive",
+    "requires": "Needs {names}.",
+    "save": "Save",
+    "remove": "Remove user",
+    "confirm_remove": "Remove {name}?\n\nThey're logged out at once. If they log in again, they start over with the default capability.",
+    "load_failed": "Could not load the users: {error}"
+  },
+  "capabilities": {
+    "CAN_READ_SERVER_STATUS": "See the server status, the CPU and memory charts, and the player count.",
+    "CAN_CONTROL_SERVER": "Start, stop and restart the server.",
+    "CAN_MAINTAIN_SERVER": "Use the Server menu: update the server with SteamCMD, and force stop it.",
+    "CAN_READ_PLAYERS": "See the names and identity IDs of the connected players.",
+    "CAN_KICK_PLAYERS": "Kick players.",
+    "CAN_READ_LOGS": "Read the live console log and download past sessions.",
+    "CAN_READ_SERVER_CONFIG": "See the server, gameplay, mods and persistence settings, passwords excepted.",
+    "CAN_EDIT_SERVER_CONFIG": "Change the server, gameplay and persistence settings, passwords excepted.",
+    "CAN_EDIT_MODS": "Edit the mod sets, choose the one in use, and delete downloaded mods.",
+    "CAN_FLUSH_SAVES": "Delete the session saves: the world starts afresh.",
+    "CAN_READ_SERVER_CONFIG_PASSWORDS": "See the game and admin passwords.",
+    "CAN_EDIT_SERVER_CONFIG_PASSWORDS": "Change the game and admin passwords.",
+    "CAN_EDIT_CONFIG_FILE": "Edit the whole config.json, RCON password included.",
+    "CAN_MANAGE_PANEL_SETTINGS": "Change the panel's style, logo and icons, for everyone, and upload or delete styles."
   },
   "changes": {
     "unsaved": "Unsaved changes:",
@@ -409,7 +450,8 @@
   },
   "footer": {
     "refresh_in": "Refresh in",
-    "seconds_unit": "s"
+    "seconds_unit": "s",
+    "logged_in_as": "Logged in as {name}"
   },
   "format": {
     "never": "never",
@@ -523,6 +565,11 @@
     "stop_before_update": "Stop the server before updating it",
     "steamcmd_missing": "SteamCMD not found at {path}. Set its path with STEAMCMD in config.env.",
     "server_updating": "The server is being updated with SteamCMD; it can be started once the update has ended",
-    "forbidden": "You don't have the permission to do this. The panel's root user can grant it."
+    "forbidden": "You don't have the permission to do this. The panel's root user can grant it.",
+    "unknown_capability": "Unknown capability: {name}",
+    "capability_requires": "{name} needs {required}",
+    "unknown_user": "This user isn't recorded (removed in the meantime?)",
+    "users_unreadable": "users.json can't be read: see the panel's log",
+    "users_write_failed": "Could not save users.json: {error}"
   }
 }

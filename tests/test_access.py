@@ -98,7 +98,12 @@ class AccessRuleTest(AccessTestCase):
     def test_public_routes(self):
         public = {url for _, url, access in protected_routes(self.app) if access == PUBLIC}
         self.assertEqual(public, {"/login", "/logout", "/manifest.json", "/service-worker.js",
-                                  "/themes/x/x", "/branding/x"})
+                                  "/themes/x/x", "/branding/x", "/login/oauth/x", "/login/oauth/x/callback"})
+
+    def test_users_menu_is_root_only(self):
+        self.log_in(user_with(*capabilities.ALL))
+        self.assertEqual(self.client.get("/api/users").status_code, 403)
+        self.assertEqual(self.call("POST", "/api/users/delete", {"user": "test:1"}).status_code, 403)
 
     def test_root_holds_every_capability(self):
         self.assertEqual(users.ROOT.capabilities, capabilities.ALL)

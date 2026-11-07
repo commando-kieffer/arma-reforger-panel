@@ -26,7 +26,14 @@
     "password_placeholder": "Saisissez le mot de passe...",
     "submit": "Se connecter",
     "invalid_password": "Mot de passe incorrect",
-    "too_many_attempts": "Trop de tentatives — patientez une minute puis réessayez"
+    "too_many_attempts": "Trop de tentatives — patientez une minute puis réessayez",
+    "with": "Se connecter avec {provider}",
+    "or_root": "ou en tant que root",
+    "root_password_label": "Mot de passe root",
+    "oauth_expired": "La connexion a pris trop de temps, ou a été lancée dans un autre onglet. Réessayez.",
+    "oauth_denied": "{provider} n'a pas confirmé la connexion.",
+    "oauth_failed": "La connexion avec {provider} a échoué. Le journal du panel donne les détails.",
+    "users_unreadable": "Le panel n'a pas pu enregistrer la connexion. Le journal du panel donne les détails."
   },
   "panel": {
     "title": "Arma Reforger — Panel de gestion",
@@ -80,6 +87,40 @@
   "server_menu": {
     "title": "Maintenance du serveur",
     "description": "Actions qui rendent le serveur indisponible pendant un moment. Chacune demande d'abord une confirmation."
+  },
+  "users": {
+    "title": "Utilisateurs",
+    "description": "Les personnes qui se sont connectées avec un système de connexion de login-providers.json. Un nouvel utilisateur n'a que CAN_READ_SERVER_STATUS : cochez ce que chacun peut faire. Un changement s'applique à sa requête suivante ; il recharge la page pour le voir.",
+    "no_providers": "Aucun système de connexion n'est configuré : seul root peut se connecter. Voir « Login systems » dans le README.",
+    "empty": "Personne ne s'est encore connecté avec un système de connexion.",
+    "meta": "{provider} · dernière connexion le {date}",
+    "provider_missing": "système de connexion retiré",
+    "count": {
+      "one": "{count} capacité",
+      "other": "{count} capacités"
+    },
+    "sensitive": "sensible",
+    "requires": "Nécessite {names}.",
+    "save": "Enregistrer",
+    "remove": "Supprimer l'utilisateur",
+    "confirm_remove": "Supprimer {name} ?\n\nIl est déconnecté immédiatement. S'il se reconnecte, il repart avec la capacité par défaut.",
+    "load_failed": "Impossible de charger les utilisateurs : {error}"
+  },
+  "capabilities": {
+    "CAN_READ_SERVER_STATUS": "Voir l'état du serveur, les graphiques CPU et mémoire, et le nombre de joueurs.",
+    "CAN_CONTROL_SERVER": "Démarrer, arrêter et redémarrer le serveur.",
+    "CAN_MAINTAIN_SERVER": "Utiliser le menu Serveur : mettre à jour le serveur avec SteamCMD, et forcer son arrêt.",
+    "CAN_READ_PLAYERS": "Voir les noms et les identifiants des joueurs connectés.",
+    "CAN_KICK_PLAYERS": "Expulser des joueurs.",
+    "CAN_READ_LOGS": "Lire le journal de la console en direct et télécharger les sessions passées.",
+    "CAN_READ_SERVER_CONFIG": "Voir les réglages du serveur, du gameplay, des mods et de la persistance, sauf les mots de passe.",
+    "CAN_EDIT_SERVER_CONFIG": "Modifier les réglages du serveur, du gameplay et de la persistance, sauf les mots de passe.",
+    "CAN_EDIT_MODS": "Modifier les modsets, choisir celui utilisé, et supprimer les mods téléchargés.",
+    "CAN_FLUSH_SAVES": "Supprimer les sauvegardes de session : le monde repart de zéro.",
+    "CAN_READ_SERVER_CONFIG_PASSWORDS": "Voir les mots de passe du jeu et admin.",
+    "CAN_EDIT_SERVER_CONFIG_PASSWORDS": "Modifier les mots de passe du jeu et admin.",
+    "CAN_EDIT_CONFIG_FILE": "Modifier tout le config.json, mot de passe RCON compris.",
+    "CAN_MANAGE_PANEL_SETTINGS": "Changer le style, le logo et les icônes du panel, pour tout le monde, et importer ou supprimer des styles."
   },
   "changes": {
     "unsaved": "Modifications non enregistrées :",
@@ -409,7 +450,8 @@
   },
   "footer": {
     "refresh_in": "Actualisation dans",
-    "seconds_unit": " s"
+    "seconds_unit": " s",
+    "logged_in_as": "Connecté en tant que {name}"
   },
   "format": {
     "never": "jamais",
@@ -523,6 +565,11 @@
     "stop_before_update": "Arrêtez le serveur avant de le mettre à jour",
     "steamcmd_missing": "SteamCMD introuvable à {path}. Indiquez son chemin avec STEAMCMD dans config.env.",
     "server_updating": "Le serveur est en cours de mise à jour avec SteamCMD ; il pourra être démarré à la fin de la mise à jour",
-    "forbidden": "Vous n'avez pas la permission de faire ceci. L'utilisateur root du panel peut vous l'accorder."
+    "forbidden": "Vous n'avez pas la permission de faire ceci. L'utilisateur root du panel peut vous l'accorder.",
+    "unknown_capability": "Capacité inconnue : {name}",
+    "capability_requires": "{name} nécessite {required}",
+    "unknown_user": "Cet utilisateur n'est pas enregistré (supprimé entre-temps ?)",
+    "users_unreadable": "users.json est illisible : voir le journal du panel",
+    "users_write_failed": "Impossible d'enregistrer users.json : {error}"
   }
 }
