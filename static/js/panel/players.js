@@ -1,11 +1,13 @@
 // Players card at the end of the page, and the player count in the status
-// card. /api/players is fetched along with each status refresh.
+// card. /api/players is fetched along with each status refresh; it only
+// lists the players for users with CAN_READ_PLAYERS, who have the card.
 
 import { t, tn } from '../i18n.js';
 import { postJson } from './api.js';
 import { setLog } from './activity.js';
 import { escHtml } from './format.js';
 import { onStatus } from './status.js';
+import { can } from './user.js';
 
 let kicking = false;
 
@@ -22,7 +24,8 @@ function renderTable(players, canKick) {
   const fromRcon = players.some(p => p.uid);
   // Some servers report 0 for every player; the column is useless then.
   const showDuration = players.some(p => p.duration > 0);
-  const kick = fromRcon && canKick;
+  // canKick: the RCON permission of config.json allows it.
+  const kick = fromRcon && canKick && can('CAN_KICK_PLAYERS');
   const rows = players.map(p => {
     const name = p.name ? escHtml(p.name) : `<span class="connecting">${t('players.connecting')}</span>`;
     const number = fromRcon ? `<td class="player-number">${escHtml(String(p.id))}</td>` : '';
@@ -41,7 +44,8 @@ function renderTable(players, canKick) {
     showDuration ? `<th class="duration">${t('players.col_duration')}</th>` : '',
     kick ? '<th></th>' : '',
   ].join('');
-  const hint = fromRcon && !canKick ? `<div class="card-help">${t('players.kick_unavailable')}</div>` : '';
+  const hint = fromRcon && !canKick && can('CAN_KICK_PLAYERS')
+    ? `<div class="card-help">${t('players.kick_unavailable')}</div>` : '';
   return `
     <table class="players-table">
       <thead><tr>${headers}</tr></thead>
@@ -53,6 +57,7 @@ function render(d) {
   const summary = document.getElementById('players-summary');
   const list = document.getElementById('players-list');
   document.getElementById('players-display').textContent = d.state === 'ok' ? `${d.count} / ${d.max}` : '—';
+  if (!list) return;
 
   if (d.state !== 'ok') {
     summary.textContent = t('players.state_' + d.state);
@@ -99,7 +104,9 @@ async function kickPlayer(button) {
 
 export function initPlayers() {
   onStatus(() => fetchPlayers());
-  document.getElementById('players-list').addEventListener('click', event => {
+  const list = document.getElementById('players-list');
+  if (!list) return;
+  list.addEventListener('click', event => {
     const button = event.target.closest('[data-kick-id]');
     if (button) kickPlayer(button);
   });

@@ -52,7 +52,7 @@ body {
   gap: 0.5rem;
 }
 
-/* Settings button */
+/* Header buttons: Server menu and settings */
 .icon-btn {
   display: grid;
   place-items: center;
@@ -66,7 +66,18 @@ body {
   cursor: pointer;
 }
 .icon-btn svg { width: 15px; height: 15px; }
-.icon-btn:hover { color: var(--bg); background-color: var(--green); border-color: var(--green); }
+.icon-btn:hover:not(:disabled) { color: var(--bg); background-color: var(--green); border-color: var(--green); }
+.icon-btn:disabled { color: var(--fg-muted); border-style: dashed; cursor: not-allowed; }
+
+/* What the user's capabilities leave out (templates/partials/access.html) */
+.cap-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.card-lock {
+  display: grid;
+  place-items: center;
+  padding: 1rem 0 0.25rem;
+  color: var(--fg-muted);
+}
+.card-lock svg { width: 36px; height: 36px; }
 
 /* Settings dialog, drawn with a double frame. Its display isn't set here:
    the browser hides it while closed. */

@@ -15,6 +15,11 @@
     "yes": "Oui",
     "no": "Non"
   },
+  "access": {
+    "locked": "Vous n'avez pas accès à cette section",
+    "hidden_password": "Masqué",
+    "not_allowed": "Vous n'avez pas la permission de faire ceci"
+  },
   "login": {
     "title": "Arma Reforger — Connexion au panel",
     "password_label": "Mot de passe du panel",
@@ -517,6 +522,7 @@
     "update_running": "Une mise à jour du serveur est déjà en cours",
     "stop_before_update": "Arrêtez le serveur avant de le mettre à jour",
     "steamcmd_missing": "SteamCMD introuvable à {path}. Indiquez son chemin avec STEAMCMD dans config.env.",
-    "server_updating": "Le serveur est en cours de mise à jour avec SteamCMD ; il pourra être démarré à la fin de la mise à jour"
+    "server_updating": "Le serveur est en cours de mise à jour avec SteamCMD ; il pourra être démarré à la fin de la mise à jour",
+    "forbidden": "Vous n'avez pas la permission de faire ceci. L'utilisateur root du panel peut vous l'accorder."
   }
 }

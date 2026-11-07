@@ -31,7 +31,7 @@ class SaveRouteTest(unittest.TestCase):
                     "keep": {"me": True}})
         self.client = create_app().test_client()
         with self.client.session_transaction() as session:
-            session["logged_in"] = True
+            session["user"] = "root"
             session["csrf"] = CSRF
 
     def write(self, cfg):

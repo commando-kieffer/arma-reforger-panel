@@ -4,8 +4,9 @@ are saved with the other config.json sections (routes/server_config.py)."""
 from flask import Blueprint, jsonify
 
 from .. import config
+from ..capabilities import FLUSH_SAVES, READ_SERVER_CONFIG
 from ..i18n import t
-from ..security import csrf_protected, login_required
+from ..security import csrf_protected, requires
 from ..services import config_fields
 from ..services.config_fields import PERSISTENCE_FIELDS
 from ..services.persistence import flush_saves, persistence_mode, scan_saves
@@ -16,7 +17,7 @@ bp = Blueprint("persistence", __name__, url_prefix="/api/persistence")
 
 
 @bp.get("")
-@login_required
+@requires(READ_SERVER_CONFIG)
 def get_persistence():
     cfg = read_config()
     return jsonify({
@@ -28,7 +29,7 @@ def get_persistence():
 
 
 @bp.post("/flush")
-@login_required
+@requires(FLUSH_SAVES)
 @csrf_protected
 def flush():
     # Refuse to delete saves while the server is running — the game holds file

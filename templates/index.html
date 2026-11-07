@@ -17,6 +17,7 @@
 {% with page_css = 'panel.css' %}{% include 'partials/theme_head.html' %}{% endwith %}
 </head>
 <body>
+{% from 'partials/access.html' import lock, editable, off with context %}
 
 <header class="site-header">
   <div class="header-bar">
@@ -26,10 +27,10 @@
     </div>
     <img class="header-logo" src="/branding/banner-logo.png" data-branding="banner-logo.png" alt="{{ t('common.logo_alt') }}">
     <div class="header-actions">
-      <button type="button" class="icon-btn" id="btn-server-menu" aria-haspopup="dialog" aria-label="{{ t('server_menu.title') }}" title="{{ t('server_menu.title') }}">
+      <button type="button" class="icon-btn" id="btn-server-menu" aria-haspopup="dialog" aria-label="{{ t('server_menu.title') }}" title="{{ t('server_menu.title') }}"{% if not can('CAN_MAINTAIN_SERVER') %} disabled{% endif %}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
       </button>
-      <button type="button" class="icon-btn" id="btn-settings" aria-haspopup="dialog" aria-label="{{ t('settings.title') }}" title="{{ t('settings.title') }}">
+      <button type="button" class="icon-btn" id="btn-settings" aria-haspopup="dialog" aria-label="{{ t('settings.title') }}" title="{{ t('settings.title') }}"{% if not can('CAN_MANAGE_PANEL_SETTINGS') %} disabled{% endif %}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
       {% include 'partials/lang_switch.html' %}
@@ -45,6 +46,7 @@
   <!-- Status -->
   <section class="card card--status">
     <h2 class="card-title">{{ t('status.title') }}</h2>
+    {% if can('CAN_READ_SERVER_STATUS') %}
     <div class="status-row">
       <div class="status-indicator">
         <div class="dot loading" id="dot"></div>
@@ -71,9 +73,11 @@
         <div class="value" id="players-display">—</div>
       </div>
     </div>
+    {% else %}{{ lock() }}{% endif %}
   </section>
 
   <!-- Controls -->
+  {% call editable('CAN_CONTROL_SERVER') %}
   <div class="controls-grid">
     <button class="ctrl-btn start" id="btn-start" data-server-action="start" disabled>
       <span class="ctrl-icon">▶</span>{{ t('controls.start') }}
@@ -85,9 +89,11 @@
       <span class="ctrl-icon">↺</span>{{ t('controls.restart') }}
     </button>
   </div>
+  {% endcall %}
 
   <!-- Charts -->
   <div class="charts-row">
+    {% if can('CAN_READ_SERVER_STATUS') %}
     <section class="card chart-card">
       <div class="chart-header">
         <div>
@@ -108,53 +114,65 @@
       </div>
       <div class="chart-wrap"><canvas id="chart-ram"></canvas></div>
     </section>
+    {% else %}
+    <section class="card chart-card">
+      <h2 class="chart-title">{{ t('metrics.cpu_title') }}</h2>
+      {{ lock() }}
+    </section>
+    <section class="card chart-card">
+      <h2 class="chart-title">{{ t('metrics.ram_title') }}</h2>
+      {{ lock() }}
+    </section>
+    {% endif %}
   </div>
 
   <!-- Config -->
   <section class="card" id="config-card">
     <h2 class="card-title">{{ t('config.title') }}</h2>
+    {% if can('CAN_READ_SERVER_CONFIG') %}
     <div class="config-grid">
       <div class="field-group">
         <label for="input-name">{{ t('config.server_name') }}</label>
-        <input type="text" id="input-name" placeholder="{{ t('config.server_name_placeholder') }}" maxlength="100" autocomplete="off" />
+        <input type="text" id="input-name" placeholder="{{ t('config.server_name_placeholder') }}" maxlength="100" autocomplete="off"{{ off('CAN_EDIT_SERVER_CONFIG') }} />
       </div>
       <div class="field-group field-group--mission">
         <label for="input-mission">{{ t('config.scenario') }}</label>
         <div class="field-aux">
           <span id="scenario-source-badge"></span>
-          <button type="button" id="btn-rescan-scenarios" class="link-btn">{{ t('config.rescan') }}</button>
+          {% call editable('CAN_EDIT_SERVER_CONFIG') %}<button type="button" id="btn-rescan-scenarios" class="link-btn">{{ t('config.rescan') }}</button>{% endcall %}
         </div>
-        <select id="input-mission"></select>
+        <select id="input-mission"{{ off('CAN_EDIT_SERVER_CONFIG') }}></select>
       </div>
+      {#- The passwords are hidden from the users who can't read them. #}
+      {%- for id, label, placeholder in (('input-password', 'config.game_password', 'config.game_password_placeholder'),
+                                         ('input-password-admin', 'config.admin_password', 'config.admin_password_placeholder')) %}
       <div class="field-group">
-        <label for="input-password">{{ t('config.game_password') }}</label>
+        <label for="{{ id }}">{{ t(label) }}</label>
+        {% if can('CAN_READ_SERVER_CONFIG_PASSWORDS') %}
         {# autocomplete="new-password" keeps browsers from filling in the saved panel password #}
         <div class="password-field">
-          <input type="password" id="input-password" placeholder="{{ t('config.game_password_placeholder') }}" maxlength="64" autocomplete="new-password" />
-          <button type="button" class="link-btn" data-password-toggle="input-password">{{ t('common.show_password') }}</button>
+          <input type="password" id="{{ id }}" placeholder="{{ t(placeholder) }}" maxlength="64" autocomplete="new-password"{{ off('CAN_EDIT_SERVER_CONFIG_PASSWORDS') }} />
+          <button type="button" class="link-btn" data-password-toggle="{{ id }}">{{ t('common.show_password') }}</button>
         </div>
+        {% else %}
+        <input type="text" id="{{ id }}" value="{{ t('access.hidden_password') }}" disabled />
+        {% endif %}
       </div>
-      <div class="field-group">
-        <label for="input-password-admin">{{ t('config.admin_password') }}</label>
-        <div class="password-field">
-          <input type="password" id="input-password-admin" placeholder="{{ t('config.admin_password_placeholder') }}" maxlength="64" autocomplete="new-password" />
-          <button type="button" class="link-btn" data-password-toggle="input-password-admin">{{ t('common.show_password') }}</button>
-        </div>
-      </div>
+      {%- endfor %}
       <div class="field-group">
         <label for="input-max-players">{{ t('config.max_players') }}</label>
-        <input type="number" id="input-max-players" data-field="max_players" min="1" max="128" step="1" />
+        <input type="number" id="input-max-players" data-field="max_players" min="1" max="128" step="1"{{ off('CAN_EDIT_SERVER_CONFIG') }} />
       </div>
       <div class="field-group">
         <label for="input-visible">{{ t('config.visible') }}</label>
-        <select id="input-visible" data-field="visible">
+        <select id="input-visible" data-field="visible"{{ off('CAN_EDIT_SERVER_CONFIG') }}>
           <option value="true">{{ t('common.yes') }}</option>
           <option value="false">{{ t('common.no') }}</option>
         </select>
       </div>
       <div class="field-group">
         <label for="input-cross-platform">{{ t('config.cross_platform') }}</label>
-        <select id="input-cross-platform" data-field="cross_platform">
+        <select id="input-cross-platform" data-field="cross_platform"{{ off('CAN_EDIT_SERVER_CONFIG') }}>
           <option value="true">{{ t('common.yes') }}</option>
           <option value="false">{{ t('common.no') }}</option>
         </select>
@@ -162,13 +180,16 @@
     </div>
     <div class="card-help">{{ t('config.cross_platform_help')|safe }}</div>
     <div class="restart-notice" id="restart-notice">{{ t('config.restart_notice') }}</div>
+    {% else %}{{ lock() }}{% endif %}
   </section>
 
   <!-- Gameplay -->
   <section class="card" id="gameplay-card">
     <h2 class="card-title">{{ t('gameplay.title') }}</h2>
+    {% if can('CAN_READ_SERVER_CONFIG') %}
     <p class="card-description">{{ t('gameplay.description') }}</p>
     <div class="field-warning" id="fast-validation-warning" hidden>{{ t('gameplay.fast_validation_off')|safe }}</div>
+    {% call editable('CAN_EDIT_SERVER_CONFIG') %}
     <div class="config-grid">
       <div class="field-group">
         <label for="input-view-distance">{{ t('gameplay.server_max_view_distance') }}</label>
@@ -226,15 +247,19 @@
         <input type="number" id="input-ai-limit" data-field="ai_limit" min="-1" step="1" />
       </div>
     </div>
+    {% endcall %}
     <div class="field-warning" id="battleye-warning" hidden>{{ t('gameplay.battleye_warning') }}</div>
     <div class="restart-notice" id="gameplay-restart-notice">{{ t('config.restart_notice') }}</div>
+    {% else %}{{ lock() }}{% endif %}
   </section>
 
   <!-- Mods -->
   <section class="card" id="mods-card">
     <h2 class="card-title">{{ t('mods.title') }}</h2>
+    {% if can('CAN_READ_SERVER_CONFIG') %}
 
-    <!-- Mod sets: the rest of the card edits the one chosen here -->
+    <!-- Mod sets: the rest of the card edits the one chosen here.
+         Without CAN_EDIT_MODS, mods.js keeps the set buttons disabled. -->
     <div class="modset-bar">
       <div class="field-group modset-field">
         <label for="modset-select">{{ t('modsets.label') }}</label>
@@ -271,6 +296,7 @@
     <!-- Bulk import (paste JSON or upload file) -->
     <div class="card-section">
       <h3 class="card-subtitle">{{ t('mods.bulk_import') }}</h3>
+      {% call editable('CAN_EDIT_MODS') %}
       <textarea id="mods-import-text" class="import-textarea" rows="6" maxlength="200000" placeholder='[
   { "modId": "595F2BF2F44836FB", "name": "RHS - Status Quo", "version": "0.14.4899" }
 ]'></textarea>
@@ -285,12 +311,14 @@
           <input type="file" id="mods-import-file" accept="application/json,.json" hidden />
         </label>
       </div>
+      {% endcall %}
       <div class="card-help">{{ t('mods.import_help')|safe }}</div>
     </div>
 
     <!-- Single-add form -->
     <div class="card-section">
       <h3 class="card-subtitle">{{ t('mods.add_single') }}</h3>
+      {% call editable('CAN_EDIT_MODS') %}
       <div class="config-grid">
         <div class="field-group">
           <label for="mod-id">{{ t('mods.mod_id') }} <span class="required">*</span></label>
@@ -308,6 +336,7 @@
       <div class="card-actions">
         <button class="btn btn-solid" id="btn-add-mod">{{ t('mods.add') }}</button>
       </div>
+      {% endcall %}
       <div class="restart-notice" id="mods-restart-notice">{{ t('mods.restart_notice') }}</div>
     </div>
 
@@ -323,12 +352,15 @@
         <div class="mods-placeholder">{{ t('mods.loading') }}</div>
       </div>
     </details>
+    {% else %}{{ lock() }}{% endif %}
   </section>
 
   <!-- Persistence -->
   <section class="card" id="persistence-card">
     <h2 class="card-title">{{ t('persistence.title') }}</h2>
+    {% if can('CAN_READ_SERVER_CONFIG') %}
     <p class="card-description">{{ t('persistence.description')|safe }}</p>
+    {% call editable('CAN_EDIT_SERVER_CONFIG') %}
     <div class="config-grid">
       <div class="field-group">
         <label for="input-persist-mode">{{ t('persistence.mode') }}</label>
@@ -358,16 +390,21 @@
         <input type="number" id="input-persist-hive" data-field="hive_id" min="0" max="16383" step="1" />
       </div>
     </div>
+    {% endcall %}
     <div id="persist-stats" class="persist-stats"></div>
+    {% call editable('CAN_FLUSH_SAVES') %}
     <div class="card-actions">
       <button class="btn btn-danger" id="btn-persist-flush">{{ t('persistence.flush') }}</button>
     </div>
+    {% endcall %}
     <div class="restart-notice" id="persist-restart-notice">{{ t('persistence.restart_notice') }}</div>
+    {% else %}{{ lock() }}{% endif %}
   </section>
 
   <!-- config.json editor -->
   <section class="card" id="raw-config-card">
     <h2 class="card-title">{{ t('editor.title') }}</h2>
+    {% if can('CAN_EDIT_CONFIG_FILE') %}
     <p class="card-description">{{ t('editor.description')|safe }}</p>
     <details class="editor-details" id="editor-details">
       <summary class="link-btn">{{ t('editor.open') }}</summary>
@@ -377,8 +414,10 @@
       <ul class="editor-problems" id="editor-problems"></ul>
     </details>
     <div class="restart-notice" id="raw-restart-notice">{{ t('config.restart_notice') }}</div>
+    {% else %}{{ lock() }}{% endif %}
   </section>
 
+  {% if can('CAN_READ_LOGS') %}
   <!-- Live Logs -->
   <section class="card log-viewer-card">
     <div class="log-viewer-header">
@@ -404,6 +443,16 @@
       <div class="mods-placeholder">{{ t('logs.loading') }}</div>
     </div>
   </section>
+  {% else %}
+  <section class="card">
+    <h2 class="card-title">{{ t('logs.title') }}</h2>
+    {{ lock() }}
+  </section>
+  <section class="card">
+    <h2 class="card-title">{{ t('logs.history_title') }}</h2>
+    {{ lock() }}
+  </section>
+  {% endif %}
 
   <!-- Op log -->
   <section class="card op-log">
@@ -414,8 +463,10 @@
   <!-- Players -->
   <section class="card">
     <h2 class="card-title">{{ t('players.title') }}</h2>
+    {% if can('CAN_READ_PLAYERS') %}
     <div class="players-summary" id="players-summary">{{ t('players.loading') }}</div>
     <div id="players-list"></div>
+    {% else %}{{ lock() }}{% endif %}
   </section>
 
 </main>
@@ -439,6 +490,7 @@
   <p>{{ t('footer.refresh_in') }} <span id="refresh-timer">10</span>{{ t('footer.seconds_unit') }} &nbsp;|&nbsp; Panel v3.0</p>
 </footer>
 
+{% if can('CAN_MANAGE_PANEL_SETTINGS') %}
 <dialog class="modal" id="settings-dialog" aria-labelledby="settings-title">
   <form class="modal-form" id="settings-form">
     <div class="modal-header">
@@ -503,7 +555,9 @@
     </div>
   </form>
 </dialog>
+{% endif %}
 
+{% if can('CAN_MAINTAIN_SERVER') %}
 <dialog class="modal" id="server-dialog" aria-labelledby="server-dialog-title">
   <div class="modal-form">
     <div class="modal-header">
@@ -539,7 +593,10 @@
     </div>
   </div>
 </dialog>
+{% endif %}
 
+{#- What the scripts need to know of the user: user.js. #}
+<script type="application/json" id="panel-user">{{ {'name': user.name, 'root': user.is_root, 'capabilities': user.capabilities|sort}|tojson }}</script>
 {% include 'partials/i18n_data.html' %}
 <script type="module" src="{{ url_for('static', filename='js/panel/main.js') }}"></script>
 </body>

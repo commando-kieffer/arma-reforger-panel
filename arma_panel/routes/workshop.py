@@ -3,9 +3,10 @@
 from flask import Blueprint, jsonify
 
 from .. import config
+from ..capabilities import EDIT_MODS, READ_SERVER_CONFIG
 from ..i18n import t
 from ..log import logger
-from ..security import csrf_protected, login_required
+from ..security import csrf_protected, requires
 from ..services import modsets, workshop
 from ..services.process import get_server_pid
 from ..services.scenarios import refresh_scenarios
@@ -39,7 +40,7 @@ def _sets_by_mod():
 
 
 @bp.get("")
-@login_required
+@requires(READ_SERVER_CONFIG)
 def installed():
     in_config = _config_mod_ids(read_config())
     sets = _sets_by_mod()
@@ -53,7 +54,7 @@ def installed():
 
 
 @bp.post("/<mod_id>/uninstall")
-@login_required
+@requires(EDIT_MODS)
 @csrf_protected
 def uninstall(mod_id):
     """Delete a downloaded mod. Refused while the server runs, since it may

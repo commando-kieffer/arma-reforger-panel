@@ -2,7 +2,8 @@
 
 from flask import Blueprint, jsonify, request
 
-from ..security import csrf_protected, login_required
+from ..capabilities import MANAGE_PANEL_SETTINGS
+from ..security import csrf_protected, requires
 from ..services import panel_settings
 from .common import attempt
 
@@ -15,7 +16,7 @@ def inject_theme():
 
 
 @bp.post("")
-@login_required
+@requires(MANAGE_PANEL_SETTINGS)
 @csrf_protected
 def save_settings():
     # Any logged-in user for now; to be limited to admins once the panel has them.

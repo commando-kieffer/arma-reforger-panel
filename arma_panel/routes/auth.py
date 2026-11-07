@@ -5,17 +5,20 @@ import time
 from flask import Blueprint, jsonify, render_template, request, session
 
 from ..i18n import t
-from ..security import client_ip, ensure_csrf, login_rate_ok, login_required, verify_password
+from ..security import client_ip, ensure_csrf, login_rate_ok, public, requires, verify_password
+from ..services import users
 
 bp = Blueprint("auth", __name__)
 
 
 @bp.get("/login")
+@public
 def login_page():
     return render_template("login.html")
 
 
 @bp.post("/login")
+@public
 def login():
     ip = client_ip()
     if not login_rate_ok(ip):
@@ -26,7 +29,7 @@ def login():
     if verify_password(data.get("password", "")):
         session.clear()
         session.permanent = True
-        session["logged_in"] = True
+        session["user"] = users.ROOT_KEY
         session["login_at"] = int(time.time())
         ensure_csrf()
         return jsonify({"ok": True, "csrf": session["csrf"]})
@@ -34,13 +37,14 @@ def login():
 
 
 @bp.post("/logout")
+@public
 def logout():
     session.clear()
     return jsonify({"ok": True})
 
 
 @bp.get("/api/csrf")
-@login_required
+@requires()
 def csrf_token():
     """Front-end fetches a CSRF token after login and on tab refresh."""
     return jsonify({"csrf": ensure_csrf()})

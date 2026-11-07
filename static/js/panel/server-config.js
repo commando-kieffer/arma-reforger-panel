@@ -7,19 +7,24 @@ import { setLog } from './activity.js';
 import { hasChanges, markSaved, trackSection } from './changes.js';
 import { fillFields, readFields } from './fields.js';
 import { onStatus } from './status.js';
+import { can } from './user.js';
 
 function card() {
   return document.getElementById('config-card');
 }
 
+// The passwords are only sent by the users allowed to change them.
 function readConfig() {
-  return {
+  const values = {
     ...readFields(card()),
     server_name: document.getElementById('input-name').value,
     scenario_id: document.getElementById('input-mission').value,
-    password: document.getElementById('input-password').value,
-    password_admin: document.getElementById('input-password-admin').value,
   };
+  if (can('CAN_EDIT_SERVER_CONFIG_PASSWORDS')) {
+    values.password = document.getElementById('input-password').value;
+    values.password_admin = document.getElementById('input-password-admin').value;
+  }
+  return values;
 }
 
 // The form is filled when the page loads and after a save, never from the
@@ -31,8 +36,10 @@ async function loadConfig() {
     const d = await r.json();
     if (!d.ok) { setLog(t('common.error', { error: d.error || t('common.unknown') }), 'error'); return; }
     document.getElementById('input-name').value = d.server_name || '';
-    document.getElementById('input-password').value = d.password || '';
-    document.getElementById('input-password-admin').value = d.password_admin || '';
+    if ('password' in d) {
+      document.getElementById('input-password').value = d.password || '';
+      document.getElementById('input-password-admin').value = d.password_admin || '';
+    }
     if (d.scenario_id) document.getElementById('input-mission').value = d.scenario_id;
     fillFields(card(), d);
     markSaved('server');

@@ -82,7 +82,8 @@ code { font-family: var(--font-mono); color: var(--cyan); }
 .btn::before { content: '['; }
 .btn::after  { content: ']'; }
 .btn:hover:not(:disabled) { color: var(--bg); background-color: var(--green); box-shadow: var(--glow); }
-.btn:disabled { color: var(--fg-muted); cursor: not-allowed; }
+.btn:disabled,
+fieldset:disabled label.btn { color: var(--fg-muted); cursor: not-allowed; }
 a.btn { text-decoration: none; }
 
 .btn-sm { padding: 0.15rem 0.4rem; font-size: 12px; }

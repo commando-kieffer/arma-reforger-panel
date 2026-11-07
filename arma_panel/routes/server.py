@@ -5,9 +5,10 @@ import time
 
 from flask import Blueprint, jsonify, request
 
+from ..capabilities import CONTROL_SERVER, MAINTAIN_SERVER
 from ..i18n import t, tn
 from ..log import logger
-from ..security import csrf_protected, login_required
+from ..security import csrf_protected, requires
 from ..services import server_update
 from ..services.process import force_stop, get_server_pid, start_server, stop_server
 from ..services.server_config import ChangeRejected
@@ -16,7 +17,7 @@ bp = Blueprint("server", __name__, url_prefix="/api")
 
 
 @bp.post("/start")
-@login_required
+@requires(CONTROL_SERVER)
 @csrf_protected
 def start():
     if get_server_pid():
@@ -25,7 +26,7 @@ def start():
 
 
 @bp.post("/stop")
-@login_required
+@requires(CONTROL_SERVER)
 @csrf_protected
 def stop():
     pid = get_server_pid()
@@ -39,7 +40,7 @@ def stop():
 
 
 @bp.post("/restart")
-@login_required
+@requires(CONTROL_SERVER)
 @csrf_protected
 def restart():
     pid = get_server_pid()
@@ -65,7 +66,7 @@ def _start():
 
 
 @bp.post("/force-stop")
-@login_required
+@requires(MAINTAIN_SERVER)
 @csrf_protected
 def force_stop_server():
     """For a server that a normal stop doesn't reach: every server process
@@ -89,7 +90,7 @@ def force_stop_server():
 
 
 @bp.get("/server/update")
-@login_required
+@requires(MAINTAIN_SERVER)
 def update_state():
     """The update in progress or the last one, and the installed build."""
     return jsonify({"ok": True, **server_update.state(), "installed": server_update.installed_build(),
@@ -97,7 +98,7 @@ def update_state():
 
 
 @bp.post("/server/update")
-@login_required
+@requires(MAINTAIN_SERVER)
 @csrf_protected
 def update():
     """{"validate": bool}: also check every installed file (slower)."""

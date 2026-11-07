@@ -1,0 +1,23 @@
+{#- What the logged-in user can't see or use. Imported `with context` for
+    t() and can(). The server refuses these actions anyway: this only keeps
+    the page from offering them. -#}
+
+{#- Replaces the content of a card the user can't see. -#}
+{% macro lock() -%}
+<div class="card-lock" role="img" aria-label="{{ t('access.locked') }}" title="{{ t('access.locked') }}">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+</div>
+{%- endmacro %}
+
+{#- Controls that need `capability`. A disabled fieldset disables every
+    control in it, whatever the scripts do with them afterwards. -#}
+{% macro editable(capability) -%}
+<fieldset class="cap-group"{% if not can(capability) %} disabled{% endif %}>
+{{- caller() -}}
+</fieldset>
+{%- endmacro %}
+
+{#- The disabled attribute of a single control that needs `capability`, for
+    controls no script enables (inside a grid where a fieldset would also
+    disable the read-only buttons next to them). -#}
+{% macro off(capability) %}{% if not can(capability) %} disabled{% endif %}{% endmacro %}

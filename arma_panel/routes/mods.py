@@ -4,8 +4,9 @@ import json
 
 from flask import Blueprint, jsonify, request
 
+from ..capabilities import EDIT_MODS, READ_SERVER_CONFIG
 from ..i18n import t, tn
-from ..security import csrf_protected, login_required
+from ..security import csrf_protected, requires
 from ..services import modsets
 from ..services.mods import collect_import_entries, fill_versions, merge_mods, normalize_mod_entry
 from ..services.process import get_server_pid
@@ -21,7 +22,7 @@ def _attempt(action):
 
 
 @bp.get("")
-@login_required
+@requires(READ_SERVER_CONFIG)
 def overview():
     result, error = _attempt(modsets.overview)
     if error:
@@ -30,7 +31,7 @@ def overview():
 
 
 @bp.post("")
-@login_required
+@requires(EDIT_MODS)
 @csrf_protected
 def create_set():
     data = request.get_json(silent=True) or {}
@@ -41,7 +42,7 @@ def create_set():
 
 
 @bp.post("/<set_id>/rename")
-@login_required
+@requires(EDIT_MODS)
 @csrf_protected
 def rename_set(set_id):
     data = request.get_json(silent=True) or {}
@@ -52,7 +53,7 @@ def rename_set(set_id):
 
 
 @bp.post("/<set_id>/delete")
-@login_required
+@requires(EDIT_MODS)
 @csrf_protected
 def delete_set(set_id):
     _, error = _attempt(lambda: modsets.delete(set_id))
@@ -62,7 +63,7 @@ def delete_set(set_id):
 
 
 @bp.post("/<set_id>/activate")
-@login_required
+@requires(EDIT_MODS)
 @csrf_protected
 def activate_set(set_id):
     _, error = _attempt(lambda: modsets.activate(set_id))
@@ -72,7 +73,7 @@ def activate_set(set_id):
 
 
 @bp.get("/<set_id>/export")
-@login_required
+@requires(READ_SERVER_CONFIG)
 def export_set(set_id):
     """The set's mods in the import format. Mods that don't name a version
     get the one the server has downloaded, when it is known."""
@@ -95,7 +96,7 @@ def _restart_required(in_use):
 
 
 @bp.post("/<set_id>/mods/add")
-@login_required
+@requires(EDIT_MODS)
 @csrf_protected
 def add_mod(set_id):
     data = request.get_json(silent=True) or {}
@@ -137,7 +138,7 @@ def _read_import_request():
 
 
 @bp.post("/<set_id>/mods/import")
-@login_required
+@requires(EDIT_MODS)
 @csrf_protected
 def import_mods(set_id):
     """Bulk-import mods into a set. Accepts either:
@@ -189,7 +190,7 @@ def import_mods(set_id):
 
 
 @bp.post("/<set_id>/mods/remove")
-@login_required
+@requires(EDIT_MODS)
 @csrf_protected
 def remove_mod(set_id):
     data   = request.get_json(silent=True) or {}

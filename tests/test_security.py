@@ -4,7 +4,7 @@ from unittest import mock
 from flask import session
 
 from arma_panel import config, create_app
-from arma_panel.security import client_ip
+from arma_panel.security import client_ip, public
 
 
 def make_app(behind_proxy):
@@ -12,6 +12,7 @@ def make_app(behind_proxy):
         app = create_app()
 
     @app.get("/_test")
+    @public
     def probe():
         session["seen"] = True
         return {"ip": client_ip()}

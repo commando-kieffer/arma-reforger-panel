@@ -5,8 +5,9 @@ import os
 
 from flask import Blueprint, abort, jsonify, request, send_file, send_from_directory
 
+from ..capabilities import MANAGE_PANEL_SETTINGS
 from ..i18n import t
-from ..security import csrf_protected, login_required
+from ..security import csrf_protected, public, requires
 from ..services import panel_settings, themes
 from ..services.server_config import ChangeRejected
 from .common import attempt
@@ -19,6 +20,7 @@ def _attempt(action):
 
 
 @bp.get("/themes/<theme_id>/<name>")
+@public
 def stylesheet(theme_id, name):
     # Public: the login page needs it too.
     theme = themes.get(theme_id)
@@ -31,7 +33,7 @@ def stylesheet(theme_id, name):
 
 
 @bp.get("/api/themes")
-@login_required
+@requires(MANAGE_PANEL_SETTINGS)
 def list_themes():
     return jsonify({
         "ok": True,
@@ -42,7 +44,7 @@ def list_themes():
 
 
 @bp.post("/api/themes")
-@login_required
+@requires(MANAGE_PANEL_SETTINGS)
 @csrf_protected
 def upload_theme():
     """multipart/form-data with 'name', one file part per stylesheet ('base',
@@ -64,7 +66,7 @@ def upload_theme():
 
 
 @bp.get("/api/themes/<theme_id>/download")
-@login_required
+@requires(MANAGE_PANEL_SETTINGS)
 def download_theme(theme_id):
     result, error = _attempt(lambda: themes.archive(theme_id))
     if error:
@@ -75,7 +77,7 @@ def download_theme(theme_id):
 
 
 @bp.post("/api/themes/<theme_id>/delete")
-@login_required
+@requires(MANAGE_PANEL_SETTINGS)
 @csrf_protected
 def delete_theme(theme_id):
     def delete():

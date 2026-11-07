@@ -6,12 +6,18 @@ sends with every section that has changes. Each section is checked first,
 then all of them are applied in a single write, so a save is all or nothing.
 The editor's text replaces the whole file, so it can't be saved together
 with form changes.
+
+Saving the forms needs CAN_EDIT_SERVER_CONFIG, and the passwords
+CAN_EDIT_SERVER_CONFIG_PASSWORDS on top of it; the editor, which shows and
+replaces everything, needs CAN_EDIT_CONFIG_FILE.
 """
 
 from flask import Blueprint, jsonify, request
 
+from ..capabilities import (EDIT_CONFIG_FILE, EDIT_SERVER_CONFIG, EDIT_SERVER_CONFIG_PASSWORDS, READ_SERVER_CONFIG,
+                            READ_SERVER_CONFIG_PASSWORDS)
 from ..i18n import t
-from ..security import csrf_protected, login_required
+from ..security import can, csrf_protected, requires
 from ..services import config_check, config_fields
 from ..services.config_fields import (FAST_VALIDATION, GAMEPLAY_FIELDS, PERSISTENCE_FIELDS, SERVER_FIELDS,
                                       FieldError)
@@ -25,30 +31,33 @@ from .common import save_config
 bp = Blueprint("server_config", __name__, url_prefix="/api")
 
 NAME_MAX_LENGTH = 100  # limit given by the Bohemia wiki
+PASSWORD_KEYS = ("password", "password_admin")
 
 
 @bp.get("/config")
-@login_required
+@requires(READ_SERVER_CONFIG)
 def get_config():
     """Current values for the configuration form. Loaded once by the page, not
-    polled, so the passwords only travel when the form needs them."""
+    polled, so the passwords only travel when the form needs them, and only
+    to the users allowed to read them."""
     try:
         cfg = load_config()
     except ConfigError as e:
         return jsonify({"ok": False, "error": t("api.config_unreadable", error=e)}), 500
     game = cfg.get("game", {})
-    return jsonify({
+    values = {
         "ok":             True,
         "server_name":    game.get("name", ""),
         "scenario_id":    game.get("scenarioId", ""),
-        "password":       game.get("password", ""),
-        "password_admin": game.get("passwordAdmin", ""),
         **config_fields.form_values(cfg, SERVER_FIELDS),
-    })
+    }
+    if can(READ_SERVER_CONFIG_PASSWORDS):
+        values.update(password=game.get("password", ""), password_admin=game.get("passwordAdmin", ""))
+    return jsonify(values)
 
 
 @bp.get("/gameplay")
-@login_required
+@requires(READ_SERVER_CONFIG)
 def get_gameplay():
     try:
         cfg = load_config()
@@ -62,7 +71,7 @@ def get_gameplay():
 
 
 @bp.get("/config/raw")
-@login_required
+@requires(EDIT_CONFIG_FILE)
 def get_raw():
     """The file as stored, for the config.json editor, with its SHA-256 so a
     save can tell whether it changed in the meantime."""
@@ -74,7 +83,7 @@ def get_raw():
 
 
 @bp.post("/config/check")
-@login_required
+@requires(EDIT_CONFIG_FILE)
 @csrf_protected
 def check_raw():
     """Problems in the editor's text, without saving it."""
@@ -161,7 +170,7 @@ SECTIONS = {
 
 
 @bp.post("/config/save")
-@login_required
+@requires(EDIT_SERVER_CONFIG)
 @csrf_protected
 def save():
     """Save the sections with changes: {"server": {...}, "gameplay": {...},
@@ -172,7 +181,13 @@ def save():
     if "raw" in data:
         if parts:
             return jsonify({"ok": False, "error": t("api.save_mixed")}), 400
+        if not can(EDIT_CONFIG_FILE):
+            return jsonify({"ok": False, "error": t("api.forbidden"), "section": "raw"}), 403
         return _save_raw(data["raw"])
+    server = parts.get("server")
+    sets_password = isinstance(server, dict) and any(key in server for key in PASSWORD_KEYS)
+    if sets_password and not can(EDIT_SERVER_CONFIG_PASSWORDS):
+        return jsonify({"ok": False, "error": t("api.forbidden"), "section": "server"}), 403
     if not parts:
         return jsonify({"ok": False, "error": t("api.no_changes")}), 400
 

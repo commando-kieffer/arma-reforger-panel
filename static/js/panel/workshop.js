@@ -5,6 +5,7 @@ import { t, tn } from '../i18n.js';
 import { postJson } from './api.js';
 import { setLog } from './activity.js';
 import { escHtml, fmtBytes } from './format.js';
+import { can } from './user.js';
 
 const $ = id => document.getElementById(id);
 
@@ -19,7 +20,8 @@ function renderMod(mod, running) {
     ? t('workshop.in_sets', { sets: mod.sets.join(', ') })
     : t('workshop.in_no_set');
   // Removing is refused while the server runs, and for a mod it loads.
-  const blocked = running ? t('workshop.running_help') : mod.in_use ? t('workshop.in_use_help') : '';
+  const blocked = !can('CAN_EDIT_MODS') ? t('access.not_allowed')
+    : running ? t('workshop.running_help') : mod.in_use ? t('workshop.in_use_help') : '';
   return `
     <div class="mod-row">
       <div class="mod-info">

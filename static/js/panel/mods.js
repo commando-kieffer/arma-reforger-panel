@@ -7,6 +7,7 @@ import { postForm, postJson } from './api.js';
 import { setLog } from './activity.js';
 import { reloadIfUnchanged } from './changes.js';
 import { escHtml } from './format.js';
+import { can } from './user.js';
 import { initWorkshop, loadWorkshop } from './workshop.js';
 
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
@@ -90,11 +91,12 @@ function render() {
 
   const set = selectedSet();
   const inUse = !!set && set.id === activeId;
-  $('btn-modset-activate').disabled = !set || (inUse && !configDiffers);
+  const canEdit = can('CAN_EDIT_MODS');
+  $('btn-modset-activate').disabled = !canEdit || !set || (inUse && !configDiffers);
   $('btn-modset-export').disabled = !set;
   document.querySelectorAll('[data-modset-action]').forEach(btn => {
     const action = btn.dataset.modsetAction;
-    btn.disabled = action !== 'new' && (!set || (action === 'delete' && inUse));
+    btn.disabled = !canEdit || (action !== 'new' && (!set || (action === 'delete' && inUse)));
   });
 
   let state = !activeId ? t('modsets.none_in_use')
@@ -114,6 +116,7 @@ function showModList(visible) {
 }
 
 function renderMods(mods) {
+  const canEdit = can('CAN_EDIT_MODS');
   const container = $('mods-list');
   if (mods.length === 0) {
     container.innerHTML = `<div class="mods-placeholder is-empty">${t('mods.empty')}</div>`;
@@ -131,7 +134,7 @@ function renderMods(mods) {
           ${mod.version ? `<span class="mod-version">v${escHtml(mod.version)}</span>` : ''}
         </div>
       </div>
-      <button type="button" class="mod-remove" data-mod-id="${escHtml(mod.modId)}">${t('mods.remove')}</button>`;
+      <button type="button" class="mod-remove" data-mod-id="${escHtml(mod.modId)}"${canEdit ? '' : ' disabled'}>${t('mods.remove')}</button>`;
     container.appendChild(row);
   });
 }

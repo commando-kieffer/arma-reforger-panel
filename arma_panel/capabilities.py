@@ -1,0 +1,80 @@
+"""What a panel user is allowed to do.
+
+Every route declares the capabilities it needs (security.requires), and each
+user holds a list of them, set by the root user (services/users.py). The root
+user holds them all.
+
+A capability can require others: editing a card is of no use without seeing
+it, and the config.json editor gives the powers of the form cards anyway. A
+user is only granted a capability together with the ones it requires, so the
+list given to someone always tells what they can do. The sensitive ones
+reveal secrets, delete data or affect everyone using the panel.
+"""
+
+from dataclasses import dataclass
+
+READ_SERVER_STATUS = "CAN_READ_SERVER_STATUS"
+CONTROL_SERVER = "CAN_CONTROL_SERVER"
+MAINTAIN_SERVER = "CAN_MAINTAIN_SERVER"
+READ_PLAYERS = "CAN_READ_PLAYERS"
+KICK_PLAYERS = "CAN_KICK_PLAYERS"
+READ_LOGS = "CAN_READ_LOGS"
+READ_SERVER_CONFIG = "CAN_READ_SERVER_CONFIG"
+EDIT_SERVER_CONFIG = "CAN_EDIT_SERVER_CONFIG"
+EDIT_MODS = "CAN_EDIT_MODS"
+FLUSH_SAVES = "CAN_FLUSH_SAVES"
+READ_SERVER_CONFIG_PASSWORDS = "CAN_READ_SERVER_CONFIG_PASSWORDS"
+EDIT_SERVER_CONFIG_PASSWORDS = "CAN_EDIT_SERVER_CONFIG_PASSWORDS"
+EDIT_CONFIG_FILE = "CAN_EDIT_CONFIG_FILE"
+MANAGE_PANEL_SETTINGS = "CAN_MANAGE_PANEL_SETTINGS"
+
+
+@dataclass(frozen=True)
+class Capability:
+    name: str
+    requires: tuple = ()
+    sensitive: bool = False
+
+
+# In the order the user management lists them.
+CAPABILITIES = (
+    # Status card, CPU and memory charts, player count.
+    Capability(READ_SERVER_STATUS),
+    # Start, stop and restart.
+    Capability(CONTROL_SERVER, (READ_SERVER_STATUS,)),
+    # Server menu: SteamCMD update and force stop.
+    Capability(MAINTAIN_SERVER, (READ_SERVER_STATUS,), sensitive=True),
+    # Names and identity IDs of the connected players.
+    Capability(READ_PLAYERS, (READ_SERVER_STATUS,)),
+    Capability(KICK_PLAYERS, (READ_PLAYERS,)),
+    # Live console log and past sessions.
+    Capability(READ_LOGS, (READ_SERVER_STATUS,)),
+    # Server, gameplay, mods and persistence cards, without the passwords.
+    Capability(READ_SERVER_CONFIG, (READ_SERVER_STATUS,)),
+    # Server, gameplay and persistence settings, passwords excepted.
+    Capability(EDIT_SERVER_CONFIG, (READ_SERVER_CONFIG,)),
+    # Mod sets, the set in use, and removing downloaded mods.
+    Capability(EDIT_MODS, (READ_SERVER_CONFIG,)),
+    Capability(FLUSH_SAVES, (READ_SERVER_CONFIG,), sensitive=True),
+    # Game and admin passwords.
+    Capability(READ_SERVER_CONFIG_PASSWORDS, (READ_SERVER_CONFIG,), sensitive=True),
+    Capability(EDIT_SERVER_CONFIG_PASSWORDS, (EDIT_SERVER_CONFIG, READ_SERVER_CONFIG_PASSWORDS), sensitive=True),
+    # The whole config.json, RCON password included.
+    Capability(EDIT_CONFIG_FILE, (EDIT_SERVER_CONFIG_PASSWORDS, EDIT_MODS), sensitive=True),
+    # Style, uploaded styles, logo and icons, the same for everyone.
+    Capability(MANAGE_PANEL_SETTINGS, (READ_SERVER_STATUS,), sensitive=True),
+)
+
+BY_NAME = {capability.name: capability for capability in CAPABILITIES}
+ALL = frozenset(BY_NAME)
+# What a user gets the first time they log in.
+DEFAULT = frozenset({READ_SERVER_STATUS})
+
+
+def missing_requirements(names):
+    """[(capability, required capability)] for each requirement `names`
+    doesn't include. Requirements are checked one level deep: when every
+    capability has its own, the whole chain is there."""
+    names = set(names)
+    return [(name, required) for name in sorted(names) if name in BY_NAME
+            for required in BY_NAME[name].requires if required not in names]

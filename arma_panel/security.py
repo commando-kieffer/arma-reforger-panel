@@ -1,4 +1,10 @@
-"""Authentication, CSRF protection, login rate limiting and response headers."""
+"""Authentication, access rules, CSRF protection, login rate limiting and
+response headers.
+
+Every route declares who may use it: @public, @requires(capabilities...) or
+@root_only. check_access() runs before each request and refuses a route that
+declares nothing, so a route can't be left open by forgetting a decorator.
+"""
 
 import hmac
 import os
@@ -7,12 +13,13 @@ import time
 from functools import wraps
 
 import bcrypt
-from flask import jsonify, request, session
+from flask import current_app, g, jsonify, redirect, request, session
 from flask.sessions import SecureCookieSessionInterface
 
 from . import config
 from .i18n import t
 from .log import logger
+from .services import users
 
 LOGIN_WINDOW_SEC = 60.0
 LOGIN_MAX_ATTEMPTS = 5
@@ -66,8 +73,21 @@ def verify_password(plain: str) -> bool:
         return False
 
 
+def current_user():
+    """The logged-in user (services/users.User), or None. Looked up once per
+    request, so capabilities changed by the root user apply at the next one."""
+    if "user" not in g:
+        g.user = users.from_session(session.get("user"))
+    return g.user
+
+
 def is_logged_in() -> bool:
-    return bool(session.get("logged_in"))
+    return current_user() is not None
+
+
+def can(*capabilities) -> bool:
+    user = current_user()
+    return user is not None and user.can(*capabilities)
 
 
 def ensure_csrf() -> str:
@@ -78,14 +98,55 @@ def ensure_csrf() -> str:
     return tok
 
 
-def login_required(view):
-    """Answer 401 to API calls made without a logged-in session."""
-    @wraps(view)
-    def wrapper(*args, **kwargs):
-        if not is_logged_in():
-            return jsonify({"error": "unauthorized"}), 401
-        return view(*args, **kwargs)
-    return wrapper
+PUBLIC = "public"
+ROOT_ONLY = "root"
+
+
+def public(view):
+    """Anyone can use the route, logged in or not."""
+    view.panel_access = PUBLIC
+    return view
+
+
+def requires(*capabilities):
+    """A logged-in user holding every one of `capabilities` can use the
+    route; with none, any logged-in user can."""
+    def decorate(view):
+        view.panel_access = frozenset(capabilities)
+        return view
+    return decorate
+
+
+def root_only(view):
+    view.panel_access = ROOT_ONLY
+    return view
+
+
+def check_access():
+    """before_request hook enforcing the rule each route declares."""
+    if request.endpoint is None or request.endpoint == "static":
+        # No route matched (Flask answers 404 or 405), or a static file.
+        return None
+    access = getattr(current_app.view_functions.get(request.endpoint), "panel_access", None)
+    if access == PUBLIC:
+        return None
+    user = current_user()
+    if user is None:
+        if request.path.startswith("/api/"):
+            return jsonify({"ok": False, "error": "unauthorized"}), 401
+        return redirect("/login")
+    if access is None:
+        logger.error("route %s declares no access rule: refused", request.endpoint)
+        return _forbidden()
+    if access == ROOT_ONLY and not user.is_root:
+        return _forbidden()
+    if isinstance(access, frozenset) and not user.can(*access):
+        return _forbidden()
+    return None
+
+
+def _forbidden():
+    return jsonify({"ok": False, "error": t("api.forbidden")}), 403
 
 
 def csrf_protected(view):

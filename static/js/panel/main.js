@@ -1,4 +1,5 @@
-// Entry point of the panel page.
+// Entry point of the panel page. Only the cards the user can see are on the
+// page (templates/index.html), and only their scripts are started.
 
 import { initLanguageSwitch } from '../i18n.js';
 import { initChanges } from './changes.js';
@@ -16,33 +17,45 @@ import { initServerControl } from './server-control.js';
 import { initServerMenu } from './server-menu.js';
 import { initSettings } from './settings.js';
 import { fetchStatus, startCountdown } from './status.js';
+import { can } from './user.js';
+
+const readsStatus = can('CAN_READ_SERVER_STATUS');
+const readsConfig = can('CAN_READ_SERVER_CONFIG');
 
 async function doLogout() {
   await fetch('/logout', { method: 'POST' });
   window.location.href = '/login';
 }
 
-initMetrics();
-initLogViewer();
+if (readsStatus) initMetrics();
+if (can('CAN_READ_LOGS')) initLogViewer();
 
 // Status listeners run in registration order, top of the page first.
-initServerControl();
-initServerConfig();
-initGameplay();
-initMods();
-initPersistence();
-initConfigEditor();
-initLogHistory();
-initPlayers();
+if (readsStatus) initServerControl();
+if (readsConfig) {
+  initServerConfig();
+  initGameplay();
+  initMods();
+  initPersistence();
+}
+if (can('CAN_EDIT_CONFIG_FILE')) initConfigEditor();
+if (can('CAN_READ_LOGS')) initLogHistory();
+// Also fills the player count of the status card.
+if (readsStatus) initPlayers();
 
 initChanges();
 document.getElementById('btn-logout').addEventListener('click', doLogout);
-initServerMenu();
-initSettings();
+if (can('CAN_MAINTAIN_SERVER')) initServerMenu();
+if (can('CAN_MANAGE_PANEL_SETTINGS')) initSettings();
 initLanguageSwitch();
 initPasswordToggles();
 
-fetchStatus().then(() => { fetchPersistence(); startCountdown(); });
+if (readsStatus) {
+  fetchStatus().then(() => {
+    if (readsConfig) fetchPersistence();
+    startCountdown();
+  });
+}
 
 // PWA — service worker registration
 if ('serviceWorker' in navigator) {

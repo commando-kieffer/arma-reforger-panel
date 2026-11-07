@@ -50,7 +50,7 @@ body {
   gap: 0.75rem;
 }
 
-/* Settings button */
+/* Header buttons: Server menu and settings */
 .icon-btn {
   display: grid;
   place-items: center;
@@ -66,8 +66,20 @@ body {
   transition: var(--transition);
 }
 .icon-btn svg { width: 17px; height: 17px; transition: transform 0.4s ease; }
-.icon-btn:hover { color: var(--ink); background-color: #FFFFFF; border-color: #FFFFFF; }
-.icon-btn:hover svg { transform: rotate(60deg); }
+.icon-btn:hover:not(:disabled) { color: var(--ink); background-color: #FFFFFF; border-color: #FFFFFF; }
+#btn-settings:hover:not(:disabled) svg { transform: rotate(60deg); }
+.icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* What the user's capabilities leave out (templates/partials/access.html) */
+.cap-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.card-lock {
+  display: grid;
+  place-items: center;
+  padding: 1.25rem 0 0.5rem;
+  color: var(--ink-muted);
+}
+.card-lock svg { width: 40px; height: 40px; }
+.chart-card .card-lock { padding-top: 2rem; }
 
 /* Settings dialog. Its display isn't set here: the browser hides it while closed. */
 .modal {

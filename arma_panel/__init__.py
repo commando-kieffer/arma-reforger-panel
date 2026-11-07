@@ -16,7 +16,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import config, i18n
 from .routes import register_blueprints
-from .security import SessionInterface, add_security_headers, load_or_create_secret
+from .security import SessionInterface, add_security_headers, check_access, load_or_create_secret
 
 
 def create_app():
@@ -37,6 +37,7 @@ def create_app():
         # One proxy (nginx) in front: trust the last address it added to
         # X-Forwarded-For, and the scheme the browser used.
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+    app.before_request(check_access)
     app.after_request(add_security_headers)
     i18n.init_app(app)
     register_blueprints(app)

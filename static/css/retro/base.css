@@ -85,7 +85,8 @@ code { font-family: var(--font-mono); font-size: 0.95em; }
 }
 .btn:hover:not(:disabled) { box-shadow: var(--button-glow); }
 .btn:active:not(:disabled) { background-image: var(--button-pressed); box-shadow: none; }
-.btn:disabled { color: var(--etch-dark); border-color: #C9C7BA; background-image: none; background-color: #F4F4F0; cursor: not-allowed; }
+.btn:disabled,
+fieldset:disabled label.btn { color: var(--etch-dark); border-color: #C9C7BA; background-image: none; background-color: #F4F4F0; cursor: not-allowed; }
 a.btn { text-decoration: none; }
 
 .btn-sm { min-width: 0; padding: 2px 8px; font-size: 11px; }

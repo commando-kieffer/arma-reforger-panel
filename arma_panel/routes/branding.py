@@ -2,7 +2,8 @@
 
 from flask import Blueprint, abort, jsonify, request, send_from_directory
 
-from ..security import csrf_protected, login_required
+from ..capabilities import MANAGE_PANEL_SETTINGS
+from ..security import csrf_protected, public, requires
 from ..services import branding
 from .common import attempt
 
@@ -14,6 +15,7 @@ def _attempt(action):
 
 
 @bp.get("/branding/<name>")
+@public
 def image(name):
     # Public: the login page and the installed app need them too.
     found = branding.location(name)
@@ -26,13 +28,13 @@ def image(name):
 
 
 @bp.get("/api/branding")
-@login_required
+@requires(MANAGE_PANEL_SETTINGS)
 def state():
     return jsonify({"ok": True, "custom": branding.custom_groups()})
 
 
 @bp.post("/api/branding/<group>")
-@login_required
+@requires(MANAGE_PANEL_SETTINGS)
 @csrf_protected
 def upload(group):
     """multipart/form-data with one PNG per file of the group, each part
@@ -49,7 +51,7 @@ def upload(group):
 
 
 @bp.post("/api/branding/<group>/reset")
-@login_required
+@requires(MANAGE_PANEL_SETTINGS)
 @csrf_protected
 def reset(group):
     _, error = _attempt(lambda: branding.reset(group))

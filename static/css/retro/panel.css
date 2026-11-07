@@ -61,7 +61,7 @@ body {
   gap: 6px;
 }
 
-/* Settings button: a small toolbar button */
+/* Header buttons (Server menu, settings): small toolbar buttons */
 .icon-btn {
   display: grid;
   place-items: center;
@@ -76,8 +76,19 @@ body {
   cursor: pointer;
 }
 .icon-btn svg { width: 14px; height: 14px; }
-.icon-btn:hover { box-shadow: var(--button-glow); }
-.icon-btn:active { background-image: var(--button-pressed); box-shadow: none; }
+.icon-btn:hover:not(:disabled) { box-shadow: var(--button-glow); }
+.icon-btn:active:not(:disabled) { background-image: var(--button-pressed); box-shadow: none; }
+.icon-btn:disabled { color: var(--etch-dark); background-image: none; background-color: #F4F4F0; cursor: not-allowed; }
+
+/* What the user's capabilities leave out (templates/partials/access.html) */
+.cap-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.card-lock {
+  display: grid;
+  place-items: center;
+  padding: 14px 0 6px;
+  color: var(--etch-dark);
+}
+.card-lock svg { width: 36px; height: 36px; }
 
 /* Settings dialog, framed like a window. Its display isn't set here: the
    browser hides it while closed. */

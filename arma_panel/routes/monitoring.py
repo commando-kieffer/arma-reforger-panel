@@ -5,8 +5,9 @@ import time
 
 from flask import Blueprint, jsonify, request
 
+from ..capabilities import KICK_PLAYERS, READ_PLAYERS, READ_SERVER_CONFIG, READ_SERVER_STATUS
 from ..i18n import t
-from ..security import csrf_protected, ensure_csrf, login_required
+from ..security import can, csrf_protected, ensure_csrf, requires
 from ..services import server_update
 from ..services.metrics import get_cpu_ram, get_system_ram
 from ..services.players import get_players, kick
@@ -18,7 +19,7 @@ bp = Blueprint("monitoring", __name__, url_prefix="/api")
 
 
 @bp.get("/status")
-@login_required
+@requires(READ_SERVER_STATUS)
 def status():
     pid = get_server_pid()
     try:
@@ -28,8 +29,7 @@ def status():
     cpu, ram = get_cpu_ram(pid) if pid else (0.0, 0.0)
     ram_used, ram_total = get_system_ram()
     uptime_sec = get_process_uptime(pid) if pid else 0
-    missions = all_scenarios_cached()
-    return jsonify({
+    status = {
         "running":        pid is not None,
         "updating":       server_update.is_running(),
         "pid":            pid,
@@ -39,20 +39,26 @@ def status():
         "server_name":    cfg.get("game", {}).get("name", "—"),
         "ip":             cfg.get("publicAddress", "—"),
         "port":           cfg.get("publicPort", "—"),
-        "scenario_id":    cfg.get("game", {}).get("scenarioId", ""),
-        "missions":       missions,
-        "missions_count": count_by_source(missions),
-        "config_error":   config_error,
         "cpu":            cpu,
         "ram_process":    ram,
         "ram_used":       ram_used,
         "ram_total":      ram_total,
         "csrf":           ensure_csrf(),
-    })
+    }
+    # What the configuration cards need, for the users who see them.
+    if can(READ_SERVER_CONFIG):
+        missions = all_scenarios_cached()
+        status.update({
+            "scenario_id":    cfg.get("game", {}).get("scenarioId", ""),
+            "missions":       missions,
+            "missions_count": count_by_source(missions),
+            "config_error":   config_error,
+        })
+    return jsonify(status)
 
 
 @bp.get("/metrics")
-@login_required
+@requires(READ_SERVER_STATUS)
 def metrics():
     pid = get_server_pid()
     cpu, ram = get_cpu_ram(pid) if pid else (0.0, 0.0)
@@ -65,13 +71,18 @@ def metrics():
 
 
 @bp.get("/players")
-@login_required
+@requires(READ_SERVER_STATUS)
 def players():
-    return jsonify(get_players(get_server_pid() is not None, read_config()))
+    """The player count, shown in the status card, and the list of players
+    (names and identity IDs) for the users allowed to read it."""
+    result = get_players(get_server_pid() is not None, read_config())
+    if not can(READ_PLAYERS):
+        result = {key: value for key, value in result.items() if key in ("state", "count", "max")}
+    return jsonify(result)
 
 
 @bp.post("/players/kick")
-@login_required
+@requires(KICK_PLAYERS)
 @csrf_protected
 def kick_player():
     """{"id": player number, "uid": identity ID}, both from the list shown.
