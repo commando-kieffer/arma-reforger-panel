@@ -13,6 +13,7 @@ import { fetchPersistence, initPersistence } from './persistence.js';
 import { initPlayers } from './players.js';
 import { initServerConfig } from './server-config.js';
 import { initServerControl } from './server-control.js';
+import { initServerMenu } from './server-menu.js';
 import { initSettings } from './settings.js';
 import { fetchStatus, startCountdown } from './status.js';
 
@@ -36,6 +37,7 @@ initPlayers();
 
 initChanges();
 document.getElementById('btn-logout').addEventListener('click', doLogout);
+initServerMenu();
 initSettings();
 initLanguageSwitch();
 initPasswordToggles();

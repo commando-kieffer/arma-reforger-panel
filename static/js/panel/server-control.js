@@ -1,5 +1,5 @@
-// Server status card, the start / stop / restart buttons, and force stop
-// for a server that a normal stop doesn't reach.
+// Server status card and the start / stop / restart buttons. Force stop is
+// in the Server menu (server-menu.js).
 
 import { t } from '../i18n.js';
 import { postJson } from './api.js';
@@ -12,9 +12,11 @@ const DONE_KEYS = { start: 'controls.started', stop: 'controls.stopped', restart
 function renderStatus(d) {
   const dot = document.getElementById('dot');
   const txt = document.getElementById('status-text');
-  dot.className = 'dot ' + (d.running ? 'online' : 'offline');
-  txt.className = 'status-text ' + (d.running ? 'online' : 'offline');
-  txt.textContent = d.running ? t('status.online') : t('status.offline');
+  // SteamCMD only updates a stopped server.
+  const state = d.running ? 'online' : d.updating ? 'loading' : 'offline';
+  dot.className = 'dot ' + state;
+  txt.className = 'status-text ' + state;
+  txt.textContent = d.running ? t('status.online') : d.updating ? t('status.updating') : t('status.offline');
 
   document.getElementById('server-name-display').textContent = d.server_name || '—';
   document.getElementById('ip-port-display').textContent = (d.ip && d.port) ? d.ip + ':' + d.port : '—';
@@ -22,9 +24,9 @@ function renderStatus(d) {
   document.getElementById('uptime-display').textContent = d.running ? (d.uptime || '—') : '—';
 
   if (!isBusy()) {
-    document.getElementById('btn-start').disabled = d.running;
+    document.getElementById('btn-start').disabled = d.running || d.updating;
     document.getElementById('btn-stop').disabled  = !d.running;
-    document.getElementById('btn-reset').disabled = false;
+    document.getElementById('btn-reset').disabled = d.updating;
   }
 }
 
@@ -45,23 +47,9 @@ async function serverAction(action) {
   setBusy(false);
 }
 
-async function forceStop() {
-  if (!confirm(t('controls.confirm_force_stop'))) return;
-  setBusy(true);
-  setLog(t('controls.force_stopping'), 'info');
-  try {
-    const d = await (await postJson('/api/force-stop', {})).json();
-    if (d.ok) setLog(d.message, 'ok');
-    else setLog(t('common.error', { error: d.error || t('common.unknown') }), 'error');
-    await fetchStatus();
-  } catch (e) { setLog(t('common.connection_error'), 'error'); }
-  setBusy(false);
-}
-
 export function initServerControl() {
   onStatus(renderStatus);
   document.querySelectorAll('[data-server-action]').forEach(btn => {
     btn.addEventListener('click', () => serverAction(btn.dataset.serverAction));
   });
-  document.getElementById('btn-force-stop').addEventListener('click', forceStop);
 }

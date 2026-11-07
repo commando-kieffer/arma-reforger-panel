@@ -711,16 +711,37 @@ body {
 .card-description a:hover,
 .card-help a:hover { color: var(--link-hover); }
 
-/* Force stop, under the server controls */
-.controls-extra {
+/* Server menu: SteamCMD update and force stop */
+.checkbox-field {
   display: flex;
-  justify-content: flex-end;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-  margin-top: -6px;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  font-size: 12px;
+  cursor: pointer;
 }
-.controls-extra .card-help { margin: 0; }
+.checkbox-field input { width: auto; margin: 0; padding: 0; }
+.card-actions .card-help { margin: 0; align-self: center; }
+
+.update-result { margin-top: 8px; font-size: 12px; overflow-wrap: anywhere; }
+.update-result.ok    { color: #006600; }
+.update-result.error { color: var(--offline); }
+
+/* A console window, like the live log. */
+.update-output {
+  max-height: 200px;
+  margin-top: 6px;
+  overflow: auto;
+  padding: 6px 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  color: #C0C0C0;
+  background-color: #000000;
+  border: 2px inset #D4D0C8;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
 
 /* Text with an action aligned on its right */
 .section-header {

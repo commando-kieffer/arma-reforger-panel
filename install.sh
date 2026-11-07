@@ -228,6 +228,7 @@ if [[ "$MODE" == "panel" ]]; then
     read -p "  Arma system user [$ARMA_USER]: " INPUT_ARMA_USER
     ARMA_USER="${INPUT_ARMA_USER:-$ARMA_USER}"
     PANEL_DIR="/home/$ARMA_USER/panel"
+    STEAM_DIR="/home/$ARMA_USER/steamcmd"
 fi
 
 echo ""
@@ -527,6 +528,7 @@ LOG_DIR=${LOG_DIR}
 WORKSHOP_DIR=${WORKSHOP_DIR}
 PROFILE_DIR=${PROFILE_DIR}
 MAX_FPS=${MAX_FPS}
+STEAMCMD=${STEAM_DIR}/steamcmd.sh
 EOF
 chmod 600 "$PANEL_DIR/config.env"
 chown -R "$ARMA_USER:$ARMA_USER" "$PANEL_DIR"

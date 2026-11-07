@@ -644,17 +644,37 @@ body {
 .card-description a,
 .card-help a { color: var(--cyan); }
 
-/* Force stop, under the server controls */
-.controls-extra {
+/* Server menu: SteamCMD update and force stop */
+.checkbox-field {
   display: flex;
-  justify-content: flex-end;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  margin-top: -1.25rem;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  font-size: 12px;
+  cursor: pointer;
 }
-.controls-extra .card-help { margin: 0; }
-.controls-extra .card-help::before { content: '# '; }
+.checkbox-field input { width: auto; margin: 0; padding: 0; accent-color: var(--green); }
+.card-actions .card-help { margin: 0; align-self: center; }
+.card-actions .card-help::before { content: '# '; }
+
+.update-result { margin-top: 0.75rem; font-size: 12px; overflow-wrap: anywhere; }
+.update-result::before { content: '> '; color: var(--fg-muted); }
+.update-result.ok    { color: var(--green); }
+.update-result.error { color: var(--red); }
+
+.update-output {
+  max-height: 220px;
+  margin-top: 0.6rem;
+  overflow: auto;
+  padding: 0.6rem 0.75rem;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--fg);
+  background-color: #000000;
+  border: 1px solid var(--line);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
 
 /* Text with an action aligned on its right */
 .section-header {

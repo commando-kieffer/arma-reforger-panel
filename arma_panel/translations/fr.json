@@ -72,6 +72,10 @@
     "image_unreadable": "Cette image ne peut pas être lue",
     "image_too_large": "L'image mise à l'échelle est trop volumineuse (plus de {max} Ko). Essayez une image plus simple."
   },
+  "server_menu": {
+    "title": "Maintenance du serveur",
+    "description": "Actions qui rendent le serveur indisponible pendant un moment. Chacune demande d'abord une confirmation."
+  },
   "changes": {
     "unsaved": "Modifications non enregistrées :",
     "save": "Enregistrer",
@@ -91,6 +95,7 @@
     "loading": "CHARGEMENT...",
     "online": "EN LIGNE",
     "offline": "HORS LIGNE",
+    "updating": "MISE À JOUR",
     "name": "Nom",
     "address": "IP : Port",
     "mission": "Mission",
@@ -138,9 +143,29 @@
     "stopped": "Serveur arrêté",
     "restarted": "Serveur redémarré",
     "force_stop": "Arrêt forcé",
-    "force_stop_help": "Le serveur ne répond pas à Arrêter ?",
+    "force_stop_help": "Pour un serveur qui ne répond pas à Arrêter : chaque processus du serveur reçoit SIGINT, puis est tué s'il ne s'est pas arrêté au bout de 10 secondes. Le jeu risque de ne pas pouvoir sauvegarder.",
     "confirm_force_stop": "Forcer l'arrêt du serveur ?\n\nChaque processus du serveur reçoit SIGINT, puis est tué s'il ne s'est pas arrêté au bout de 10 secondes. Le jeu risque de ne pas pouvoir sauvegarder. À n'utiliser que si Arrêter ne fonctionne pas.",
     "force_stopping": "Arrêt forcé du serveur…"
+  },
+  "update": {
+    "title": "Mettre à jour le serveur",
+    "help": "Télécharge la dernière version du serveur dédié avec SteamCMD (application Steam 1874900). Le serveur doit être arrêté, et ne peut pas être démarré avant la fin de la mise à jour. Les mods ne sont pas mis à jour ici : le serveur télécharge leurs mises à jour à son démarrage.",
+    "installed": "Build installé : {build}, mis à jour le {date}.",
+    "not_installed": "Build installé inconnu : il n'y a pas de manifeste d'application Steam dans le dossier du serveur.",
+    "validate": "Vérifier tous les fichiers installés",
+    "validate_help": "Plus lent : SteamCMD vérifie aussi les fichiers installés et retélécharge ceux qui sont endommagés ou ont été modifiés. Inutile pour une mise à jour normale.",
+    "start": "Mettre à jour le serveur",
+    "stop_first": "Arrêtez le serveur pour le mettre à jour.",
+    "confirm": "Mettre à jour le serveur avec SteamCMD ?\n\nLe serveur ne pourra pas être démarré avant la fin de la mise à jour, qui peut prendre plusieurs minutes.",
+    "started": "Mise à jour du serveur lancée",
+    "running_since": "Mise à jour en cours, lancée le {time}…",
+    "done": "Mise à jour du serveur terminée.",
+    "done_updated": "Serveur mis à jour : build {before} → {after}.",
+    "done_current": "Le serveur était déjà à jour (build {build}).",
+    "failed": "Échec de la mise à jour (code de sortie de SteamCMD : {code}) : voir sa sortie ci-dessous.",
+    "failed_to_run": "SteamCMD n'a pas pu être lancé : voir le message ci-dessous.",
+    "timeout": "Mise à jour interrompue : SteamCMD n'avait pas terminé au bout de 2 heures.",
+    "launch_failed": "Impossible de lancer SteamCMD : {error}"
   },
   "metrics": {
     "cpu_title": "CPU — Système",
@@ -488,6 +513,10 @@
     "stop_before_uninstall": "Arrêtez le serveur avant de supprimer un mod",
     "workshop_mod_in_use": "Ce mod est dans la liste de mods de config.json : retirez-le d'abord du modset utilisé, ou changez de modset",
     "workshop_mod_not_found": "Ce mod n'est plus dans le dossier workshop",
-    "workshop_remove_failed": "Impossible de supprimer le mod : {error}"
+    "workshop_remove_failed": "Impossible de supprimer le mod : {error}",
+    "update_running": "Une mise à jour du serveur est déjà en cours",
+    "stop_before_update": "Arrêtez le serveur avant de le mettre à jour",
+    "steamcmd_missing": "SteamCMD introuvable à {path}. Indiquez son chemin avec STEAMCMD dans config.env.",
+    "server_updating": "Le serveur est en cours de mise à jour avec SteamCMD ; il pourra être démarré à la fin de la mise à jour"
   }
 }

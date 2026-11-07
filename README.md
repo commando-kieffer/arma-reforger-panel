@@ -9,7 +9,7 @@ A lightweight, self-hosted web panel for managing your **Arma Reforger dedicated
 ## Features
 
 - **One-command install** — sets up SteamCMD, downloads the Arma Reforger server and installs the panel automatically
-- **Server control** — Start, stop and restart your server from the browser, and force stop a server that doesn't answer a normal stop
+- **Server control** — Start, stop and restart your server from the browser; update it with SteamCMD and force stop a server that doesn't answer a normal stop, from the Server menu
 - **Real-time monitoring** — Live CPU and RAM charts updated every 3 seconds
 - **Live log streaming** — Server console logs with aligned columns and colour-coded output (errors, warnings, network events)
 - **Log history** — Every past server session, each downloadable as a zip of its console, error and script logs
@@ -123,6 +123,9 @@ LOG_DIR=/home/arma/.config/ArmaReforger/logs
 
 # Server FPS cap (passed as -maxFPS on startup)
 MAX_FPS=60
+
+# SteamCMD script, used to update the server from the panel
+STEAMCMD=/home/arma/steamcmd/steamcmd.sh
 ```
 
 After editing, restart the panel:
@@ -149,9 +152,13 @@ The names are only shown when the server's answer is complete and lists as many 
 
 Each row starts with the player's number in the server's `#players` list, which is what `#kick` takes. The Kick button needs `"permission": "admin"`: with `monitor` (what installs before this version wrote), RCON can only read, and the Players card says so. Before kicking, the panel checks that the number still belongs to the same identity ID, since numbers are reused when players leave and join. The kick only counts as done once the player has left the list; a kicked player can join again (it isn't a ban).
 
-### Force stop
+### Server menu: update and force stop
 
-When the server stops responding, **Force stop** (under the Start / Stop / Restart buttons) sends SIGINT to every running `ArmaReforgerServer` process, then SIGKILL to the ones still there after 10 seconds. The game may not get to save, so it's only for when Stop doesn't work. If the server was started by the `arma-server` systemd service, which restarts it after a crash, the service may start it again within 10 seconds: `sudo systemctl stop arma-server` keeps it stopped.
+The server icon in the header opens the **Server maintenance** menu, which holds the actions that can leave the server unavailable for a while. Each one asks for confirmation.
+
+**Update the server** runs SteamCMD as the installer does (`+force_install_dir <SERVER_DIR> +login anonymous +app_update 1874900 +quit`), with its output shown live. The server has to be stopped first, and can't be started until the update has ended. The update counts as done only when SteamCMD prints its success line for the app (`Success! App '1874900' fully installed.` or `... already up to date.`); the installed build before and after is read from `steamapps/appmanifest_1874900.acf` in the server directory. **Verify every installed file** adds `validate`, which also downloads again any damaged file but takes longer. SteamCMD is looked for at `STEAMCMD` in `config.env` (default `/home/arma/steamcmd/steamcmd.sh`, where the installer puts it). An update still running after 2 hours is stopped. Mods aren't updated here: the server downloads their updates when it starts.
+
+When the server stops responding, **Force stop** sends SIGINT to every running `ArmaReforgerServer` process, then SIGKILL to the ones still there after 10 seconds. The game may not get to save, so it's only for when Stop doesn't work. If the server was started by the `arma-server` systemd service, which restarts it after a crash, the service may start it again within 10 seconds: `sudo systemctl stop arma-server` keeps it stopped.
 
 ### Saving changes
 

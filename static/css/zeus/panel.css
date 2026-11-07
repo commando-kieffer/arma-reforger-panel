@@ -694,16 +694,37 @@ a.link-btn { text-decoration: none; }
 .card-description a,
 .card-help a { font-weight: 700; color: var(--info); }
 
-/* Force stop, under the server controls */
-.controls-extra {
+/* Server menu: SteamCMD update and force stop */
+.checkbox-field {
   display: flex;
-  justify-content: flex-end;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  margin-top: -0.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
 }
-.controls-extra .card-help { margin: 0; }
+.checkbox-field input { width: auto; margin: 0; padding: 0; accent-color: var(--info); }
+.card-actions .card-help { margin: 0; align-self: center; }
+
+.update-result { margin-top: 0.9rem; font-size: 13px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.update-result.ok    { color: var(--online); }
+.update-result.error { color: var(--offline); }
+
+.update-output {
+  max-height: 220px;
+  margin-top: 0.75rem;
+  overflow: auto;
+  padding: 0.75rem 1rem;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.78);
+  background-color: var(--ink);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
 
 /* Text with an action aligned on its right */
 .section-header {

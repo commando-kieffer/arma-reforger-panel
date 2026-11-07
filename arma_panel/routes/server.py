@@ -1,13 +1,16 @@
-"""Start, stop, restart and force stop the dedicated server."""
+"""Start, stop, restart and force stop the dedicated server, and update it
+with SteamCMD."""
 
 import time
 
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, request
 
 from ..i18n import t, tn
 from ..log import logger
 from ..security import csrf_protected, login_required
+from ..services import server_update
 from ..services.process import force_stop, get_server_pid, start_server, stop_server
+from ..services.server_config import ChangeRejected
 
 bp = Blueprint("server", __name__, url_prefix="/api")
 
@@ -18,11 +21,7 @@ bp = Blueprint("server", __name__, url_prefix="/api")
 def start():
     if get_server_pid():
         return jsonify({"ok": False, "error": t("api.server_running")})
-    try:
-        start_server()
-        return jsonify({"ok": True})
-    except Exception as e:
-        return jsonify({"ok": False, "error": str(e)})
+    return _start()
 
 
 @bp.post("/stop")
@@ -50,9 +49,17 @@ def restart():
             time.sleep(3)
         except Exception as e:
             return jsonify({"ok": False, "error": t("api.stop_failed", error=e)})
+    return _start()
+
+
+def _start():
+    """Start the server, unless SteamCMD is replacing its files."""
     try:
-        start_server()
+        with server_update.no_update_running():
+            start_server()
         return jsonify({"ok": True})
+    except ChangeRejected as e:
+        return jsonify({"ok": False, "error": str(e)})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)})
 
@@ -79,6 +86,27 @@ def force_stop_server():
     if result["systemd"]:
         message += t("api.force_stop_systemd")
     return jsonify({"ok": True, "message": message})
+
+
+@bp.get("/server/update")
+@login_required
+def update_state():
+    """The update in progress or the last one, and the installed build."""
+    return jsonify({"ok": True, **server_update.state(), "installed": server_update.installed_build(),
+                    "server_running": get_server_pid() is not None})
+
+
+@bp.post("/server/update")
+@login_required
+@csrf_protected
+def update():
+    """{"validate": bool}: also check every installed file (slower)."""
+    validate = (request.get_json(silent=True) or {}).get("validate") is True
+    try:
+        server_update.start(validate, lambda: get_server_pid() is not None)
+    except ChangeRejected as e:
+        return jsonify({"ok": False, "error": str(e)}), 409
+    return jsonify({"ok": True})
 
 
 def _pids(pids):

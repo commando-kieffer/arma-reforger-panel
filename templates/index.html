@@ -26,6 +26,9 @@
     </div>
     <img class="header-logo" src="/branding/banner-logo.png" data-branding="banner-logo.png" alt="{{ t('common.logo_alt') }}">
     <div class="header-actions">
+      <button type="button" class="icon-btn" id="btn-server-menu" aria-haspopup="dialog" aria-label="{{ t('server_menu.title') }}" title="{{ t('server_menu.title') }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+      </button>
       <button type="button" class="icon-btn" id="btn-settings" aria-haspopup="dialog" aria-label="{{ t('settings.title') }}" title="{{ t('settings.title') }}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
@@ -81,10 +84,6 @@
     <button class="ctrl-btn reset" id="btn-reset" data-server-action="restart" disabled>
       <span class="ctrl-icon">↺</span>{{ t('controls.restart') }}
     </button>
-  </div>
-  <div class="controls-extra">
-    <span class="card-help">{{ t('controls.force_stop_help') }}</span>
-    <button type="button" class="link-btn link-btn--danger" id="btn-force-stop">{{ t('controls.force_stop') }}</button>
   </div>
 
   <!-- Charts -->
@@ -503,6 +502,42 @@
       <button type="button" class="btn btn-outline" data-dialog-close>{{ t('settings.cancel') }}</button>
     </div>
   </form>
+</dialog>
+
+<dialog class="modal" id="server-dialog" aria-labelledby="server-dialog-title">
+  <div class="modal-form">
+    <div class="modal-header">
+      <h2 class="card-title" id="server-dialog-title">{{ t('server_menu.title') }}</h2>
+      <button type="button" class="modal-close" data-dialog-close aria-label="{{ t('settings.close') }}">✕</button>
+    </div>
+    <p class="card-description">{{ t('server_menu.description') }}</p>
+
+    <div class="card-section">
+      <h3 class="card-subtitle">{{ t('update.title') }}</h3>
+      <p class="card-description">{{ t('update.help') }}</p>
+      <div class="card-help" id="update-installed"></div>
+      <label class="checkbox-field">
+        <input type="checkbox" id="update-validate" />
+        <span>{{ t('update.validate') }}</span>
+      </label>
+      <div class="card-help">{{ t('update.validate_help') }}</div>
+      <div class="card-actions">
+        <button type="button" class="btn btn-solid" id="btn-update">{{ t('update.start') }}</button>
+        <span class="card-help" id="update-blocked" hidden></span>
+      </div>
+      <div class="update-result" id="update-result" role="status" hidden></div>
+      <pre class="update-output" id="update-output" hidden></pre>
+    </div>
+
+    <div class="card-section">
+      <h3 class="card-subtitle">{{ t('controls.force_stop') }}</h3>
+      <p class="card-description">{{ t('controls.force_stop_help') }}</p>
+      <div class="card-actions">
+        <button type="button" class="btn btn-danger" id="btn-force-stop">{{ t('controls.force_stop') }}</button>
+      </div>
+      <div class="update-result" id="force-stop-result" role="status" hidden></div>
+    </div>
+  </div>
 </dialog>
 
 {% include 'partials/i18n_data.html' %}

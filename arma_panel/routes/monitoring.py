@@ -7,6 +7,7 @@ from flask import Blueprint, jsonify, request
 
 from ..i18n import t
 from ..security import csrf_protected, ensure_csrf, login_required
+from ..services import server_update
 from ..services.metrics import get_cpu_ram, get_system_ram
 from ..services.players import get_players, kick
 from ..services.process import format_uptime, get_process_uptime, get_server_pid
@@ -30,6 +31,7 @@ def status():
     missions = all_scenarios_cached()
     return jsonify({
         "running":        pid is not None,
+        "updating":       server_update.is_running(),
         "pid":            pid,
         "map":            get_map_name(cfg) or t("status.unknown_mission"),
         "uptime":         format_uptime(uptime_sec) if pid else "—",

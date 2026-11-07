@@ -72,6 +72,10 @@
     "image_unreadable": "This image can't be read",
     "image_too_large": "The scaled image is too large (over {max} KB). Try a simpler image."
   },
+  "server_menu": {
+    "title": "Server maintenance",
+    "description": "Actions that leave the server unavailable for a while. Each one asks for confirmation first."
+  },
   "changes": {
     "unsaved": "Unsaved changes:",
     "save": "Save changes",
@@ -91,6 +95,7 @@
     "loading": "LOADING...",
     "online": "ONLINE",
     "offline": "OFFLINE",
+    "updating": "UPDATING",
     "name": "Name",
     "address": "IP : Port",
     "mission": "Mission",
@@ -138,9 +143,29 @@
     "stopped": "Server stopped",
     "restarted": "Server restarted",
     "force_stop": "Force stop",
-    "force_stop_help": "Server not responding to Stop?",
+    "force_stop_help": "For a server that doesn't respond to Stop: every server process gets SIGINT, and is killed if it hasn't quit within 10 seconds. The game may not get to save.",
     "confirm_force_stop": "Force stop the server?\n\nEvery server process gets SIGINT, and is killed if it hasn't quit within 10 seconds. The game may not get to save. Only use this when Stop doesn't work.",
     "force_stopping": "Force stopping the server…"
+  },
+  "update": {
+    "title": "Update the server",
+    "help": "Downloads the latest version of the dedicated server with SteamCMD (Steam app 1874900). The server has to be stopped, and can't be started until the update has ended. Mods aren't updated here: the server downloads their updates when it starts.",
+    "installed": "Installed build: {build}, updated {date}.",
+    "not_installed": "Installed build unknown: there is no Steam app manifest in the server directory.",
+    "validate": "Verify every installed file",
+    "validate_help": "Slower: SteamCMD also checks the installed files and downloads again the ones that are damaged or were changed. Not needed for a normal update.",
+    "start": "Update the server",
+    "stop_first": "Stop the server to update it.",
+    "confirm": "Update the server with SteamCMD?\n\nThe server can't be started until the update has ended, which can take several minutes.",
+    "started": "Server update started",
+    "running_since": "Update in progress, started {time}…",
+    "done": "Server update finished.",
+    "done_updated": "Server updated: build {before} → {after}.",
+    "done_current": "The server was already up to date (build {build}).",
+    "failed": "Update failed (SteamCMD exit code {code}): see its output below.",
+    "failed_to_run": "SteamCMD couldn't be run: see the message below.",
+    "timeout": "Update stopped: SteamCMD hadn't finished after 2 hours.",
+    "launch_failed": "Could not run SteamCMD: {error}"
   },
   "metrics": {
     "cpu_title": "CPU — System",
@@ -488,6 +513,10 @@
     "stop_before_uninstall": "Stop the server before removing a mod",
     "workshop_mod_in_use": "This mod is in config.json's mod list: remove it from the mod set in use, or switch sets, first",
     "workshop_mod_not_found": "This mod isn't in the workshop folder anymore",
-    "workshop_remove_failed": "Could not remove the mod: {error}"
+    "workshop_remove_failed": "Could not remove the mod: {error}",
+    "update_running": "A server update is already running",
+    "stop_before_update": "Stop the server before updating it",
+    "steamcmd_missing": "SteamCMD not found at {path}. Set its path with STEAMCMD in config.env.",
+    "server_updating": "The server is being updated with SteamCMD; it can be started once the update has ended"
   }
 }
