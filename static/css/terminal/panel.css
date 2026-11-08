@@ -250,7 +250,6 @@ body {
   border-top: 1px dashed var(--line-strong);
 }
 
-.card-description,
 .card-help,
 .persist-stats {
   font-size: 12px;
@@ -258,7 +257,6 @@ body {
   color: var(--fg-dim);
   overflow-wrap: anywhere;
 }
-.card-description { margin-bottom: 1.1rem; }
 .card-help { margin-top: 0.75rem; }
 .persist-stats { margin-top: 1rem; }
 
@@ -673,10 +671,6 @@ body {
   color: var(--fg-dim);
 }
 #refresh-timer { font-weight: 700; color: var(--green); }
-
-/* Links in the explanations, such as the editor's documentation links */
-.card-description a,
-.card-help a { color: var(--cyan); }
 
 /* Server menu: SteamCMD update and force stop */
 .checkbox-field {

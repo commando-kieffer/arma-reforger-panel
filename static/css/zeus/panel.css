@@ -237,7 +237,6 @@ body {
   border-top: 1px solid var(--line);
 }
 
-.card-description,
 .card-help,
 .persist-stats {
   font-size: 12.5px;
@@ -245,11 +244,9 @@ body {
   color: var(--ink-soft);
   overflow-wrap: anywhere;
 }
-.card-description { margin-bottom: 1.25rem; }
 .card-help { margin-top: 0.75rem; }
 .persist-stats { margin-top: 1.1rem; }
 
-.card-description code,
 .card-help code,
 .persist-stats code {
   padding: 0.05rem 0.35rem;
@@ -730,10 +727,6 @@ a.link-btn { text-decoration: none; }
 
 @keyframes ping  { 0% { transform: scale(1); opacity: 0.25; } 100% { transform: scale(2.5); opacity: 0; } }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
-
-/* Links in the explanations, such as the editor's documentation links */
-.card-description a,
-.card-help a { font-weight: 700; color: var(--info); }
 
 /* Server menu: SteamCMD update and force stop */
 .checkbox-field {

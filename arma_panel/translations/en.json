@@ -43,7 +43,6 @@
     "title": "Panel settings",
     "close": "Close",
     "theme": "Style",
-    "theme_help": "The style applies to everyone using the panel.",
     "save": "Save",
     "cancel": "Cancel",
     "loading": "Loading…",
@@ -56,7 +55,6 @@
     "file_base": "Shared stylesheet (base.css)",
     "file_login": "Login page (login.css)",
     "file_panel": "Panel (panel.css)",
-    "upload_help": "Download a style to get three files to start from. Fonts and images must be linked with URLs starting with / or https://. Uploading under the name of a style you uploaded before replaces it.",
     "upload": "Upload",
     "name_required": "The style needs a name",
     "file_required": "Choose the {file} file",
@@ -67,7 +65,6 @@
     "deleted": "Style \"{name}\" deleted",
     "banner_title": "Banner logo",
     "banner_file": "New banner logo (image file)",
-    "banner_help": "Shown in the header and on the login page. The image is scaled to fit 1200×300 pixels, keeping its proportions. A transparent background works best, as each style shows it on its own colors. The change applies right away.",
     "banner_upload": "Use this logo",
     "banner_reset": "Restore the default logo",
     "banner_saved": "Banner logo updated",
@@ -75,7 +72,6 @@
     "banner_reset_done": "Default banner logo restored",
     "icons_title": "App icon",
     "icons_file": "New icon for the browser tab and the installed app / PWA (image file)",
-    "icons_help": "Shown in the browser tab, and on the home screen when the panel is installed as an app (PWA). The image is scaled to 192×192 and 512×512 pixels (icon-192.png and icon-512.png); a square image works best. The change applies right away, but installed apps can take a while to show it.",
     "icons_upload": "Use this icon",
     "icons_reset": "Restore the default icon",
     "icons_saved": "App icon updated",
@@ -85,12 +81,10 @@
     "image_too_large": "The scaled image is too large (over {max} KB). Try a simpler image."
   },
   "server_menu": {
-    "title": "Server maintenance",
-    "description": "Actions that leave the server unavailable for a while. Each one asks for confirmation first."
+    "title": "Server maintenance"
   },
   "users": {
     "title": "Users",
-    "description": "People who logged in with a login system of login-providers.json. A new user only gets CAN_READ_SERVER_STATUS: tick what each one may do. A change applies to their next request; they reload the page to see it.",
     "no_providers": "No login system is set up, so only root can log in. See \"Login systems\" in the README.",
     "empty": "Nobody has logged in with a login system yet.",
     "meta": "{provider} · last login {date}",
@@ -189,17 +183,14 @@
     "stopped": "Server stopped",
     "restarted": "Server restarted",
     "force_stop": "Force stop",
-    "force_stop_help": "For a server that doesn't respond to Stop: every server process gets SIGINT, and is killed if it hasn't quit within 10 seconds. The game may not get to save.",
     "confirm_force_stop": "Force stop the server?\n\nEvery server process gets SIGINT, and is killed if it hasn't quit within 10 seconds. The game may not get to save. Only use this when Stop doesn't work.",
     "force_stopping": "Force stopping the server…"
   },
   "update": {
     "title": "Update the server",
-    "help": "Downloads the latest version of the dedicated server with SteamCMD (Steam app 1874900). The server has to be stopped, and can't be started until the update has ended. Mods aren't updated here: the server downloads their updates when it starts.",
     "installed": "Installed build: {build}, updated {date}.",
     "not_installed": "Installed build unknown: there is no Steam app manifest in the server directory.",
     "validate": "Verify every installed file",
-    "validate_help": "Slower: SteamCMD also checks the installed files and downloads again the ones that are damaged or were changed. Not needed for a normal update.",
     "start": "Update the server",
     "stop_first": "Stop the server to update it.",
     "confirm": "Update the server with SteamCMD?\n\nThe server can't be started until the update has ended, which can take several minutes.",
@@ -233,7 +224,6 @@
     "max_players": "Max players (1–128)",
     "visible": "Visible in the server browser",
     "cross_platform": "Crossplay",
-    "cross_platform_help": "Crossplay <strong>Yes</strong> accepts PC, Xbox and PlayStation players, <strong>No</strong> accepts PC only. Changing it removes the <code>supportedPlatforms</code> list from <code>config.json</code>, as the Bohemia wiki recommends.",
     "restart_notice": "⚠ Changes will be applied after server restart",
     "base_game": "Base game",
     "scenario_counts": "{vanilla} vanilla · {mods} from mods",
@@ -250,7 +240,6 @@
   },
   "gameplay": {
     "title": "Gameplay Settings",
-    "description": "Settings missing from config.json are shown with the server default and only written once you change them.",
     "server_max_view_distance": "Max view distance (m, 500–10000)",
     "network_view_distance": "Network view distance (m, 500–5000)",
     "server_min_grass_distance": "Min grass distance (m, 0 or 50–150, 0 = not forced)",
@@ -261,7 +250,7 @@
     "battleye": "BattlEye anti-cheat",
     "join_queue_max_size": "Join queue size (0–50, 0 = disabled)",
     "ai_limit": "AI limit (-1 = no limit)",
-    "battleye_warning": "BattlEye is the server's anti-cheat. Only disable it on a private server.",
+    "battleye_warning": "Only disable BattlEye on a private server.",
     "fast_validation_off": "<code>fastValidation</code> is off in config.json. The Bohemia wiki says to always keep it on for a public server."
   },
   "mods": {
@@ -276,7 +265,6 @@
     "mode_merge": "Merge with existing",
     "import_pasted": "Import pasted JSON",
     "upload_file": "Upload .json file",
-    "import_help": "Format: a JSON array of <code>{ \"modId\": \"&lt;hex&gt;\", \"name\": \"&lt;optional&gt;\", \"version\": \"&lt;optional&gt;\" }</code>. File limit 2 MB. Replace overwrites the set's whole mod list; merge adds missing entries only.",
     "add_single": "Add a single mod",
     "mod_id": "Mod ID",
     "mod_id_placeholder": "e.g. 595F2BF2F44836FB",
@@ -325,9 +313,9 @@
     "save_name": "Save",
     "cancel": "Cancel",
     "copy_name": "{name} (copy)",
-    "state_in_use": "In use: this is the list in config.json, loaded each time the server starts.",
-    "state_not_in_use": "Not in use: changes here don't affect the server until you click \"Use on next start\".",
-    "none_in_use": "No set is in use. The server keeps the mod list already in config.json until you choose one.",
+    "state_in_use": "In use",
+    "state_not_in_use": "Not in use",
+    "none_in_use": "No set in use",
     "config_differs": "The mod list in config.json was changed outside the panel and no longer matches this set. \"Use on next start\", or any change to this set, replaces it with the list shown here.",
     "load_failed": "Could not load the mod sets: {error}",
     "saving": "Saving the set…",
@@ -350,7 +338,6 @@
   "workshop": {
     "title": "Downloaded on the server",
     "refresh": "Refresh",
-    "help": "The mods the server has downloaded to its workshop folder. Removing one frees disk space. A mod in config.json's list (the set in use) can't be removed: the server would download it again at its next start, as it does for a removed mod that another mod depends on.",
     "summary": {
       "one": "{count} mod, {size}, in {dir}.",
       "other": "{count} mods, {size}, in {dir}."
@@ -369,7 +356,6 @@
   },
   "persistence": {
     "title": "Persistence",
-    "description": "Session saves let the server pick the world back up after a restart. They only work in scenarios that support them (Conflict, Combat Ops); Game Master needs manual saves from the Esc menu. <strong>Server defaults</strong>: nothing in <code>config.json</code>, the server autosaves every 10 minutes. <strong>Custom settings</strong>: the settings below, written to <code>game.gameProperties.persistence</code>. <strong>Disabled</strong>: sets <code>m_eSaveTypes</code> to 0 in the mission header, which turns saving off. The server is always started with <code>-loadSessionSave</code>, so an existing save is loaded on start; use <strong>Flush saves</strong> to start from a fresh world.",
     "mode": "Saving",
     "mode_default": "Server defaults",
     "mode_custom": "Custom settings",
@@ -399,7 +385,6 @@
   },
   "editor": {
     "title": "config.json",
-    "description": "The server's whole config file, for the settings the cards above don't cover, such as the <a href=\"https://anvil.acemod.org/components/medical/\" target=\"_blank\" rel=\"noopener\">ACE settings</a> in <code>game.gameProperties.missionHeader</code> (see the <a href=\"https://community.bistudio.com/wiki/Arma_Reforger:Server_Config\" target=\"_blank\" rel=\"noopener\">server config reference</a>). The text is checked as you type: errors block the save, warnings don't. The previous file is kept in <code>config-backups/</code>.",
     "open": "Edit config.json",
     "locked": "The forms above have unsaved changes: save or discard them before editing config.json.",
     "checking": "Checking…",

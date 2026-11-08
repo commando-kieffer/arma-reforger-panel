@@ -43,7 +43,6 @@
     "title": "Paramètres du panel",
     "close": "Fermer",
     "theme": "Style",
-    "theme_help": "Le style s'applique à tous les utilisateurs du panel.",
     "save": "Enregistrer",
     "cancel": "Annuler",
     "loading": "Chargement…",
@@ -56,7 +55,6 @@
     "file_base": "Feuille de style commune (base.css)",
     "file_login": "Page de connexion (login.css)",
     "file_panel": "Panel (panel.css)",
-    "upload_help": "Téléchargez un style pour obtenir trois fichiers de départ. Les polices et images doivent être liées par des URL commençant par / ou https://. Importer un style sous le nom d'un style déjà importé le remplace.",
     "upload": "Importer",
     "name_required": "Le style doit avoir un nom",
     "file_required": "Choisissez le fichier {file}",
@@ -67,7 +65,6 @@
     "deleted": "Style « {name} » supprimé",
     "banner_title": "Logo de la bannière",
     "banner_file": "Nouveau logo de bannière (fichier image)",
-    "banner_help": "Affiché dans l'en-tête et sur la page de connexion. L'image est mise à l'échelle pour tenir dans 1200×300 pixels, en gardant ses proportions. Un fond transparent donne le meilleur résultat, car chaque style l'affiche sur ses propres couleurs. Le changement s'applique tout de suite.",
     "banner_upload": "Utiliser ce logo",
     "banner_reset": "Rétablir le logo par défaut",
     "banner_saved": "Logo de la bannière mis à jour",
@@ -75,7 +72,6 @@
     "banner_reset_done": "Logo de bannière par défaut rétabli",
     "icons_title": "Icône de l'application",
     "icons_file": "Nouvelle icône pour l'onglet du navigateur et l'application installée / PWA (fichier image)",
-    "icons_help": "Affichée dans l'onglet du navigateur, et sur l'écran d'accueil quand le panel est installé comme application (PWA). L'image est mise à l'échelle en 192×192 et 512×512 pixels (icon-192.png et icon-512.png) ; une image carrée donne le meilleur résultat. Le changement s'applique tout de suite, mais les applications installées peuvent mettre un moment à l'afficher.",
     "icons_upload": "Utiliser cette icône",
     "icons_reset": "Rétablir l'icône par défaut",
     "icons_saved": "Icône de l'application mise à jour",
@@ -85,12 +81,10 @@
     "image_too_large": "L'image mise à l'échelle est trop volumineuse (plus de {max} Ko). Essayez une image plus simple."
   },
   "server_menu": {
-    "title": "Maintenance du serveur",
-    "description": "Actions qui rendent le serveur indisponible pendant un moment. Chacune demande d'abord une confirmation."
+    "title": "Maintenance du serveur"
   },
   "users": {
     "title": "Utilisateurs",
-    "description": "Les personnes qui se sont connectées avec un système de connexion de login-providers.json. Un nouvel utilisateur n'a que CAN_READ_SERVER_STATUS : cochez ce que chacun peut faire. Un changement s'applique à sa requête suivante ; il recharge la page pour le voir.",
     "no_providers": "Aucun système de connexion n'est configuré : seul root peut se connecter. Voir « Login systems » dans le README.",
     "empty": "Personne ne s'est encore connecté avec un système de connexion.",
     "meta": "{provider} · dernière connexion le {date}",
@@ -189,17 +183,14 @@
     "stopped": "Serveur arrêté",
     "restarted": "Serveur redémarré",
     "force_stop": "Arrêt forcé",
-    "force_stop_help": "Pour un serveur qui ne répond pas à Arrêter : chaque processus du serveur reçoit SIGINT, puis est tué s'il ne s'est pas arrêté au bout de 10 secondes. Le jeu risque de ne pas pouvoir sauvegarder.",
     "confirm_force_stop": "Forcer l'arrêt du serveur ?\n\nChaque processus du serveur reçoit SIGINT, puis est tué s'il ne s'est pas arrêté au bout de 10 secondes. Le jeu risque de ne pas pouvoir sauvegarder. À n'utiliser que si Arrêter ne fonctionne pas.",
     "force_stopping": "Arrêt forcé du serveur…"
   },
   "update": {
     "title": "Mettre à jour le serveur",
-    "help": "Télécharge la dernière version du serveur dédié avec SteamCMD (application Steam 1874900). Le serveur doit être arrêté, et ne peut pas être démarré avant la fin de la mise à jour. Les mods ne sont pas mis à jour ici : le serveur télécharge leurs mises à jour à son démarrage.",
     "installed": "Build installé : {build}, mis à jour le {date}.",
     "not_installed": "Build installé inconnu : il n'y a pas de manifeste d'application Steam dans le dossier du serveur.",
     "validate": "Vérifier tous les fichiers installés",
-    "validate_help": "Plus lent : SteamCMD vérifie aussi les fichiers installés et retélécharge ceux qui sont endommagés ou ont été modifiés. Inutile pour une mise à jour normale.",
     "start": "Mettre à jour le serveur",
     "stop_first": "Arrêtez le serveur pour le mettre à jour.",
     "confirm": "Mettre à jour le serveur avec SteamCMD ?\n\nLe serveur ne pourra pas être démarré avant la fin de la mise à jour, qui peut prendre plusieurs minutes.",
@@ -233,7 +224,6 @@
     "max_players": "Joueurs max. (1–128)",
     "visible": "Visible dans le navigateur de serveurs",
     "cross_platform": "Crossplay",
-    "cross_platform_help": "Crossplay <strong>Oui</strong> accepte les joueurs PC, Xbox et PlayStation, <strong>Non</strong> uniquement les joueurs PC. Le modifier retire la liste <code>supportedPlatforms</code> de <code>config.json</code>, comme le recommande le wiki de Bohemia.",
     "restart_notice": "⚠ Les modifications seront appliquées au redémarrage du serveur",
     "base_game": "Jeu de base",
     "scenario_counts": "{vanilla} de base · {mods} issus de mods",
@@ -250,7 +240,6 @@
   },
   "gameplay": {
     "title": "Paramètres de jeu",
-    "description": "Les réglages absents de config.json sont affichés avec la valeur par défaut du serveur et ne sont écrits qu'une fois modifiés.",
     "server_max_view_distance": "Distance de vue max. (m, 500–10000)",
     "network_view_distance": "Distance de vue réseau (m, 500–5000)",
     "server_min_grass_distance": "Distance min. de l'herbe (m, 0 ou 50–150, 0 = non imposée)",
@@ -261,7 +250,7 @@
     "battleye": "Anti-triche BattlEye",
     "join_queue_max_size": "Taille de la file d'attente (0–50, 0 = désactivée)",
     "ai_limit": "Limite d'IA (-1 = aucune)",
-    "battleye_warning": "BattlEye est l'anti-triche du serveur. Ne le désactivez que sur un serveur privé.",
+    "battleye_warning": "Ne désactivez BattlEye que sur un serveur privé.",
     "fast_validation_off": "<code>fastValidation</code> est désactivé dans config.json. Le wiki de Bohemia recommande de toujours le laisser activé sur un serveur public."
   },
   "mods": {
@@ -276,7 +265,6 @@
     "mode_merge": "Fusionner avec l'existant",
     "import_pasted": "Importer le JSON collé",
     "upload_file": "Envoyer un fichier .json",
-    "import_help": "Format : un tableau JSON de <code>{ \"modId\": \"&lt;hex&gt;\", \"name\": \"&lt;optionnel&gt;\", \"version\": \"&lt;optionnel&gt;\" }</code>. Fichier limité à 2 Mo. « Remplacer » écrase toute la liste des mods du modset ; « Fusionner » n'ajoute que les entrées manquantes.",
     "add_single": "Ajouter un mod",
     "mod_id": "ID du mod",
     "mod_id_placeholder": "ex. : 595F2BF2F44836FB",
@@ -325,9 +313,9 @@
     "save_name": "Enregistrer",
     "cancel": "Annuler",
     "copy_name": "{name} (copie)",
-    "state_in_use": "Utilisé : c'est la liste présente dans config.json, chargée à chaque démarrage du serveur.",
-    "state_not_in_use": "Non utilisé : les modifications n'ont aucun effet sur le serveur tant que vous n'avez pas cliqué sur « Utiliser au prochain démarrage ».",
-    "none_in_use": "Aucun modset n'est utilisé. Le serveur garde la liste de mods déjà présente dans config.json jusqu'à ce que vous en choisissiez un.",
+    "state_in_use": "Utilisé",
+    "state_not_in_use": "Non utilisé",
+    "none_in_use": "Aucun modset utilisé",
     "config_differs": "La liste des mods de config.json a été modifiée en dehors du panel et ne correspond plus à ce modset. « Utiliser au prochain démarrage », ou toute modification de ce modset, la remplace par la liste affichée ici.",
     "load_failed": "Impossible de charger les modsets : {error}",
     "saving": "Enregistrement du modset…",
@@ -350,7 +338,6 @@
   "workshop": {
     "title": "Téléchargés sur le serveur",
     "refresh": "Actualiser",
-    "help": "Les mods que le serveur a téléchargés dans son dossier workshop. En supprimer un libère de l'espace disque. Un mod de la liste de config.json (le modset utilisé) ne peut pas être supprimé : le serveur le téléchargerait à nouveau à son prochain démarrage, comme il le fait pour un mod supprimé dont un autre mod dépend.",
     "summary": {
       "one": "{count} mod, {size}, dans {dir}.",
       "other": "{count} mods, {size}, dans {dir}."
@@ -369,7 +356,6 @@
   },
   "persistence": {
     "title": "Persistance",
-    "description": "Les sauvegardes de session permettent au serveur de reprendre le monde après un redémarrage. Elles ne fonctionnent que dans les scénarios qui les gèrent (Conflict, Combat Ops) ; en Game Master, il faut sauvegarder manuellement depuis le menu Échap. <strong>Valeurs par défaut du serveur</strong> : rien dans <code>config.json</code>, le serveur sauvegarde automatiquement toutes les 10 minutes. <strong>Réglages personnalisés</strong> : les réglages ci-dessous, écrits dans <code>game.gameProperties.persistence</code>. <strong>Désactivée</strong> : met <code>m_eSaveTypes</code> à 0 dans l'en-tête de mission, ce qui désactive la sauvegarde. Le serveur est toujours lancé avec <code>-loadSessionSave</code> : une sauvegarde existante est donc chargée au démarrage ; utilisez <strong>Purger les sauvegardes</strong> pour repartir d'un monde vierge.",
     "mode": "Sauvegarde",
     "mode_default": "Valeurs par défaut du serveur",
     "mode_custom": "Réglages personnalisés",
@@ -399,7 +385,6 @@
   },
   "editor": {
     "title": "config.json",
-    "description": "Le fichier de configuration complet du serveur, pour les paramètres que les cartes ci-dessus ne couvrent pas, comme les <a href=\"https://anvil.acemod.org/components/medical/\" target=\"_blank\" rel=\"noopener\">paramètres ACE</a> dans <code>game.gameProperties.missionHeader</code> (voir la <a href=\"https://community.bistudio.com/wiki/Arma_Reforger:Server_Config\" target=\"_blank\" rel=\"noopener\">référence de la configuration</a>). Le texte est vérifié pendant la saisie : les erreurs empêchent l'enregistrement, les avertissements non. Le fichier précédent est conservé dans <code>config-backups/</code>.",
     "open": "Modifier config.json",
     "locked": "Les formulaires ci-dessus ont des modifications non enregistrées : enregistrez-les ou annulez-les avant de modifier config.json.",
     "checking": "Vérification…",

@@ -183,7 +183,6 @@
         </select>
       </div>
     </div>
-    <div class="card-help">{{ t('config.cross_platform_help')|safe }}</div>
     <div class="restart-notice" id="restart-notice">{{ t('config.restart_notice') }}</div>
     {% else %}{{ lock() }}{% endif %}
   </section>
@@ -192,7 +191,6 @@
   <section class="card" id="gameplay-card">
     <h2 class="card-title">{{ t('gameplay.title') }}</h2>
     {% if can('CAN_READ_SERVER_CONFIG') %}
-    <p class="card-description">{{ t('gameplay.description') }}</p>
     <div class="field-warning" id="fast-validation-warning" hidden>{{ t('gameplay.fast_validation_off')|safe }}</div>
     {% call editable('CAN_EDIT_SERVER_CONFIG') %}
     <div class="config-grid">
@@ -317,7 +315,6 @@
         </label>
       </div>
       {% endcall %}
-      <div class="card-help">{{ t('mods.import_help')|safe }}</div>
     </div>
 
     <!-- Single-add form -->
@@ -348,7 +345,6 @@
     <!-- Mods downloaded on the server, collapsed until opened -->
     <details class="card-section section-details" id="workshop-details">
       <summary><h3 class="card-subtitle">{{ t('workshop.title') }}</h3></summary>
-      <p class="card-description">{{ t('workshop.help') }}</p>
       <div class="section-header">
         <div class="card-help workshop-summary" id="workshop-summary"></div>
         <button type="button" class="link-btn" id="btn-refresh-workshop">{{ t('workshop.refresh') }}</button>
@@ -364,7 +360,6 @@
   <section class="card" id="persistence-card">
     <h2 class="card-title">{{ t('persistence.title') }}</h2>
     {% if can('CAN_READ_SERVER_CONFIG') %}
-    <p class="card-description">{{ t('persistence.description')|safe }}</p>
     {% call editable('CAN_EDIT_SERVER_CONFIG') %}
     <div class="config-grid">
       <div class="field-group">
@@ -410,7 +405,6 @@
   <section class="card" id="raw-config-card">
     <h2 class="card-title">{{ t('editor.title') }}</h2>
     {% if can('CAN_EDIT_CONFIG_FILE') %}
-    <p class="card-description">{{ t('editor.description')|safe }}</p>
     <details class="editor-details" id="editor-details">
       <summary class="link-btn">{{ t('editor.open') }}</summary>
       <div class="field-warning" id="editor-locked" hidden>{{ t('editor.locked') }}</div>
@@ -511,7 +505,6 @@
       <button type="button" class="link-btn" id="btn-theme-upload-open">{{ t('settings.theme_upload') }}</button>
       <button type="button" class="link-btn link-btn--danger" id="btn-theme-delete" hidden>{{ t('settings.theme_delete') }}</button>
     </div>
-    <div class="card-help">{{ t('settings.theme_help') }}</div>
 
     {# Not a form of its own: forms can't be nested. #}
     <div class="card-section theme-upload" id="theme-upload" hidden>
@@ -526,7 +519,6 @@
         <input type="file" id="theme-file-{{ key }}" data-theme-file="{{ key }}" accept=".css,text/css" />
       </div>
       {%- endfor %}
-      <div class="card-help">{{ t('settings.upload_help') }}</div>
       <div class="card-actions">
         <button type="button" class="btn btn-solid" id="btn-theme-upload">{{ t('settings.upload') }}</button>
         <button type="button" class="btn btn-outline" id="btn-theme-upload-cancel">{{ t('settings.cancel') }}</button>
@@ -544,7 +536,6 @@
           <input type="file" id="branding-file-{{ group }}" data-branding-group="{{ group }}" accept="image/*" />
         </div>
       </div>
-      <div class="card-help">{{ t('settings.' ~ group ~ '_help') }}</div>
       <div class="card-actions">
         <button type="button" class="btn btn-solid" id="btn-branding-upload-{{ group }}" disabled>{{ t('settings.' ~ group ~ '_upload') }}</button>
         <button type="button" class="btn btn-outline" id="btn-branding-reset-{{ group }}" hidden>{{ t('settings.' ~ group ~ '_reset') }}</button>
@@ -569,17 +560,14 @@
       <h2 class="card-title" id="server-dialog-title">{{ t('server_menu.title') }}</h2>
       <button type="button" class="modal-close" data-dialog-close aria-label="{{ t('settings.close') }}">✕</button>
     </div>
-    <p class="card-description">{{ t('server_menu.description') }}</p>
 
     <div class="card-section">
       <h3 class="card-subtitle">{{ t('update.title') }}</h3>
-      <p class="card-description">{{ t('update.help') }}</p>
       <div class="card-help" id="update-installed"></div>
       <label class="checkbox-field">
         <input type="checkbox" id="update-validate" />
         <span>{{ t('update.validate') }}</span>
       </label>
-      <div class="card-help">{{ t('update.validate_help') }}</div>
       <div class="card-actions">
         <button type="button" class="btn btn-solid" id="btn-update">{{ t('update.start') }}</button>
         <span class="card-help" id="update-blocked" hidden></span>
@@ -590,7 +578,6 @@
 
     <div class="card-section">
       <h3 class="card-subtitle">{{ t('controls.force_stop') }}</h3>
-      <p class="card-description">{{ t('controls.force_stop_help') }}</p>
       <div class="card-actions">
         <button type="button" class="btn btn-danger" id="btn-force-stop">{{ t('controls.force_stop') }}</button>
       </div>
@@ -607,7 +594,6 @@
       <h2 class="card-title" id="users-dialog-title">{{ t('users.title') }}</h2>
       <button type="button" class="modal-close" data-dialog-close aria-label="{{ t('settings.close') }}">✕</button>
     </div>
-    <p class="card-description">{{ t('users.description') }}</p>
     <div class="field-warning" id="users-no-providers" hidden>{{ t('users.no_providers') }}</div>
     <div class="field-warning" id="users-error" role="alert" hidden></div>
     <div class="users-list" id="users-list"></div>
