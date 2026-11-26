@@ -4,7 +4,7 @@
 // used to repair one.
 
 import { t } from '../i18n.js';
-import { postJson } from './api.js';
+import { postJson, serverApi } from './api.js';
 import { markSaved, trackSection } from './changes.js';
 import { escHtml } from './format.js';
 
@@ -46,7 +46,7 @@ async function check() {
   const number = ++checkNumber;
   setStatus(t('editor.checking'));
   try {
-    const d = await (await postJson('/api/config/check', { text: $('raw-config').value })).json();
+    const d = await (await postJson(serverApi('/config/check'), { text: $('raw-config').value })).json();
     // An older answer arriving late doesn't replace a newer one.
     if (number !== checkNumber) return;
     if (d.ok) renderProblems(d.problems);
@@ -63,7 +63,7 @@ function scheduleCheck() {
 
 async function loadEditor() {
   try {
-    const r = await fetch('/api/config/raw');
+    const r = await fetch(serverApi('/config/raw'));
     if (r.status === 401) { window.location.href = '/login'; return; }
     const d = await r.json();
     if (!d.ok) {

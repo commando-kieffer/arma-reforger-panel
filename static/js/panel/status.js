@@ -1,7 +1,7 @@
 // Polls /api/status and passes each response to the registered listeners.
 
 import { t } from '../i18n.js';
-import { setCsrfToken } from './api.js';
+import { serverApi, setCsrfToken } from './api.js';
 import { setLog } from './activity.js';
 
 const REFRESH_SECONDS = 10;
@@ -16,7 +16,7 @@ export function onStatus(listener) {
 
 export async function fetchStatus() {
   try {
-    const r = await fetch('/api/status');
+    const r = await fetch(serverApi('/status'));
     if (r.status === 401) { window.location.href = '/login'; return; }
     const d = await r.json();
     if (d.csrf) setCsrfToken(d.csrf);

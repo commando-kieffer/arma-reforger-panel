@@ -1,6 +1,7 @@
 // Live server console, polled from /api/logs.
 
 import { alignLogLine } from './log-format.js';
+import { serverApi } from './api.js';
 
 const MAX_DOM_LINES = 800;
 const POLL_MS = 2000;
@@ -40,7 +41,7 @@ function clearLog() {
 
 async function fetchLogs(count) {
   try {
-    const r = await fetch(`/api/logs?lines=${count}`);
+    const r = await fetch(serverApi(`/logs?lines=${count}`));
     if (!r.ok) return;
     const d = await r.json();
     if (!d.lines || d.lines.length === 0) return;

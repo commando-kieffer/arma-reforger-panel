@@ -4,11 +4,12 @@
 import { t } from '../i18n.js';
 import { escHtml, fmtBytes } from './format.js';
 import { onStatus } from './status.js';
+import { serverApi } from './api.js';
 
 let running = null;
 
 function downloadUrl(name) {
-  return `/api/logs/sessions/${encodeURIComponent(name)}/download`;
+  return serverApi(`/logs/sessions/${encodeURIComponent(name)}/download`);
 }
 
 function renderSession(session, isCurrent) {
@@ -49,7 +50,7 @@ function render(sessions, logDir) {
 
 async function fetchLogHistory() {
   try {
-    const r = await fetch('/api/logs/sessions');
+    const r = await fetch(serverApi('/logs/sessions'));
     if (r.status === 401) { window.location.href = '/login'; return; }
     const d = await r.json();
     render(d.sessions || [], d.log_dir || '');

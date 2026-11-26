@@ -2,11 +2,11 @@ import json
 import os
 import tempfile
 import unittest
-from unittest import mock
+from dataclasses import replace
 
-from arma_panel import config
 from arma_panel.services.server_config import ChangeRejected
 from arma_panel.services.workshop import installed_mods, installed_versions, uninstall
+from support import make_server
 
 
 class WorkshopTestCase(unittest.TestCase):
@@ -14,9 +14,7 @@ class WorkshopTestCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = tmp.name
-        patcher = mock.patch.object(config, "WORKSHOP_DIR", self.dir)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.server = make_server(tmp.name, workshop_dir=self.dir)
 
     def add_addon(self, folder, meta=None, text=None):
         path = os.path.join(self.dir, folder)
@@ -36,7 +34,7 @@ class InstalledVersionsTest(WorkshopTestCase):
         })
         self.add_addon("Lower_abcdef0123456789", {"id": "abcdef0123456789", "versions": [{"version": "2.0"}]})
         os.makedirs(os.path.join(self.dir, "saves"))
-        self.assertEqual(installed_versions(),
+        self.assertEqual(installed_versions(self.server),
                          {"5DBD560C5148E1DA": "1.4.3", "ABCDEF0123456789": "2.0"})
 
     def test_leaves_out_uncertain_versions(self):
@@ -46,7 +44,7 @@ class InstalledVersionsTest(WorkshopTestCase):
         self.add_addon("Bad_00000000000000CC", {"id": "00000000000000CC", "versions": [{"version": 'a"b'}]})
         self.add_addon("Broken_00000000000000DD", text="{")
         self.add_addon("NoId_00000000000000EE", {"versions": [{"version": "1.0"}]})
-        self.assertEqual(installed_versions(), {})
+        self.assertEqual(installed_versions(self.server), {})
 
     def test_folders_that_disagree_are_left_out(self):
         self.add_addon("Old_00000000000000AA", {"id": "00000000000000AA", "versions": [{"version": "1.0"}]})
@@ -55,13 +53,11 @@ class InstalledVersionsTest(WorkshopTestCase):
         self.add_addon("B_00000000000000BB", {"id": "00000000000000BB", "versions": [{"version": "2.0"}]})
         self.add_addon("C_00000000000000CC", {"id": "00000000000000CC", "versions": [{"version": "3.0"}]})
         self.add_addon("D_00000000000000CC", {"id": "00000000000000CC", "versions": []})
-        self.assertEqual(installed_versions(), {"00000000000000BB": "2.0"})
+        self.assertEqual(installed_versions(self.server), {"00000000000000BB": "2.0"})
 
     def test_missing_directory(self):
-        with mock.patch.object(config, "WORKSHOP_DIR", os.path.join(self.dir, "nope")):
-            self.assertEqual(installed_versions(), {})
-        with mock.patch.object(config, "WORKSHOP_DIR", ""):
-            self.assertEqual(installed_versions(), {})
+        self.assertEqual(installed_versions(replace(self.server, workshop_dir=os.path.join(self.dir, "nope"))), {})
+        self.assertEqual(installed_versions(replace(self.server, workshop_dir="")), {})
 
 
 class InstalledModsTest(WorkshopTestCase):
@@ -77,7 +73,7 @@ class InstalledModsTest(WorkshopTestCase):
         self.add_addon("Zulu_abcdef0123456789", {"id": "abcdef0123456789", "versions": []})
         self.add_addon("Old_00000000000000AA", {"id": "00000000000000AA", "name": "Twice", "versions": [{"version": "1.0"}]})
         self.add_addon("New_00000000000000AA", {"id": "00000000000000AA", "name": "Twice", "versions": [{"version": "1.1"}]})
-        mods = installed_mods()
+        mods = installed_mods(self.server)
         self.assertEqual([(m["id"], m["name"], m["version"]) for m in mods], [
             ("5DBD560C5148E1DA", "ACE Carrying", "1.4.3"),
             ("00000000000000AA", "Twice", None),
@@ -90,13 +86,13 @@ class InstalledModsTest(WorkshopTestCase):
         self.add_addon("Old_00000000000000AA", {"id": "00000000000000AA"})
         self.add_addon("New_00000000000000AA", {"id": "00000000000000AA"})
         self.add_addon("Keep_00000000000000BB", {"id": "00000000000000BB"})
-        self.assertEqual(uninstall("00000000000000aa"), 2)
+        self.assertEqual(uninstall(self.server, "00000000000000aa"), 2)
         self.assertEqual(sorted(os.listdir(self.dir)), ["Keep_00000000000000BB"])
         with self.assertRaises(ChangeRejected):
-            uninstall("00000000000000AA")
+            uninstall(self.server, "00000000000000AA")
         for bad in ("..", "../etc", ""):
             with self.subTest(mod_id=bad), self.assertRaises(ChangeRejected):
-                uninstall(bad)
+                uninstall(self.server, bad)
         self.assertEqual(os.listdir(self.dir), ["Keep_00000000000000BB"])
 
 

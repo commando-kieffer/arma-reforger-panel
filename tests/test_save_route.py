@@ -7,8 +7,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-from arma_panel import config, create_app
+from arma_panel import create_app
 from arma_panel.routes import server_config as route
+from support import make_server, use_servers
 
 SCENARIO = "{ECC61978EDCC2B5A}Missions/23_Campaign.conf"
 CSRF = "token"
@@ -19,11 +20,8 @@ class SaveRouteTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = os.path.join(tmp.name, "config.json")
-        for name, value in (("SERVER_CONFIG", self.path), ("CONFIG_BACKUP_DIR", os.path.join(tmp.name, "backups"))):
-            patcher = mock.patch.object(config, name, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
-        for name, value in (("get_server_pid", lambda: None), ("_scenario_ids", lambda: {SCENARIO})):
+        use_servers(self, make_server(tmp.name, config_path=self.path, data_dir=tmp.name))
+        for name, value in (("get_server_pid", lambda server: None), ("_scenario_ids", lambda server: {SCENARIO})):
             patcher = mock.patch.object(route, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -43,7 +41,7 @@ class SaveRouteTest(unittest.TestCase):
             return json.load(f)
 
     def save(self, body):
-        r = self.client.post("/api/config/save", json=body, headers={"X-CSRF-Token": CSRF})
+        r = self.client.post("/api/servers/1/config/save", json=body, headers={"X-CSRF-Token": CSRF})
         return r.status_code, r.get_json()
 
     def test_sections_are_saved_together(self):
@@ -67,7 +65,7 @@ class SaveRouteTest(unittest.TestCase):
         self.assertEqual(self.read(), before)
 
     def test_editor_text(self):
-        r = self.client.get("/api/config/raw")
+        r = self.client.get("/api/servers/1/config/raw")
         sha = r.get_json()["sha256"]
         text = json.dumps({"game": {"scenarioId": SCENARIO, "gameProperties": {
             "missionHeader": {"m_ACE_Settings": {"m_ACE_Medical_Core": {"m_fBleedingRateScale": 0.5}}}}}}, indent="\t")
@@ -77,7 +75,7 @@ class SaveRouteTest(unittest.TestCase):
             self.assertEqual(f.read(), text + "\n")
 
     def test_editor_errors_block_the_save(self):
-        sha = self.client.get("/api/config/raw").get_json()["sha256"]
+        sha = self.client.get("/api/servers/1/config/raw").get_json()["sha256"]
         before = self.read()
         status, d = self.save({"raw": {"text": '{"game": {"scenarioId": 5}}', "sha256": sha}})
         self.assertEqual((status, d["section"]), (400, "raw"))
@@ -85,23 +83,23 @@ class SaveRouteTest(unittest.TestCase):
         self.assertEqual(self.read(), before)
 
     def test_editor_refuses_a_file_changed_meanwhile(self):
-        sha = self.client.get("/api/config/raw").get_json()["sha256"]
+        sha = self.client.get("/api/servers/1/config/raw").get_json()["sha256"]
         self.save({"server": {"server_name": "Changed by a form"}})
         status, d = self.save({"raw": {"text": json.dumps({"game": {"scenarioId": SCENARIO}}), "sha256": sha}})
         self.assertEqual(status, 409)
         self.assertEqual(self.read()["game"]["name"], "Changed by a form")
 
     def test_editor_and_forms_are_not_mixed(self):
-        sha = self.client.get("/api/config/raw").get_json()["sha256"]
+        sha = self.client.get("/api/servers/1/config/raw").get_json()["sha256"]
         status, _ = self.save({"raw": {"text": "{}", "sha256": sha}, "server": {"server_name": "x"}})
         self.assertEqual(status, 400)
 
     def test_check_endpoint(self):
-        r = self.client.post("/api/config/check", json={"text": "{"}, headers={"X-CSRF-Token": CSRF})
+        r = self.client.post("/api/servers/1/config/check", json={"text": "{"}, headers={"X-CSRF-Token": CSRF})
         self.assertEqual(r.get_json()["problems"][0]["level"], "error")
 
     def test_needs_csrf(self):
-        r = self.client.post("/api/config/save", json={"server": {"server_name": "x"}})
+        r = self.client.post("/api/servers/1/config/save", json={"server": {"server_name": "x"}})
         self.assertEqual(r.status_code, 403)
 
 

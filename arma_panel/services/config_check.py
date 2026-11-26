@@ -118,10 +118,11 @@ class _DuplicateKey(ValueError):
     pass
 
 
-def check(text, scenario_ids=None):
+def check(text, scenario_ids=None, other_ports=frozenset()):
     """Return the problems found in `text`: [{"level", "path", "message"}],
     errors first. `scenario_ids`, when given, are the scenarios the panel
-    knows; another scenarioId is a warning."""
+    knows; another scenarioId is a warning. `other_ports` are the ports the
+    other servers on this machine use (used_ports)."""
     try:
         cfg = json.loads(text, object_pairs_hook=_no_duplicates, parse_constant=_no_constant)
     except _DuplicateKey as e:
@@ -136,7 +137,7 @@ def check(text, scenario_ids=None):
     problems = []
     _check_value(cfg, SCHEMA, (), problems)
     _check_mods(cfg, problems)
-    _check_ports(cfg, problems)
+    _check_ports(cfg, problems, other_ports)
     game = cfg.get("game")
     scenario = game.get("scenarioId") if isinstance(game, dict) else None
     if scenario_ids is not None and isinstance(scenario, str) and scenario not in scenario_ids:
@@ -274,16 +275,33 @@ def _port(block, key, default):
     return value if _kind_of(value) == "int" else None
 
 
-def _check_ports(cfg, problems):
-    """The game, A2S and RCON sockets are all UDP: two on the same port
-    can't both open."""
+def _sockets(cfg):
+    """[(path, port)] of the game, A2S and RCON sockets the server opens,
+    with the server's default ports. The port is None when it isn't a number."""
     game_port = _port(cfg, "bindPort", None) or _port(cfg, "publicPort", DEFAULT_GAME_PORT)
     sockets = [("bindPort" if "bindPort" in cfg else "publicPort", game_port)]
     if isinstance(cfg.get("a2s"), dict):
         sockets.append(("a2s.port", _port(cfg["a2s"], "port", DEFAULT_A2S_PORT)))
     if isinstance(cfg.get("rcon"), dict):
         sockets.append(("rcon.port", _port(cfg["rcon"], "port", DEFAULT_RCON_PORT)))
+    return sockets
+
+
+def used_ports(cfg):
+    """The ports a server with the config `cfg` opens."""
+    return {port for _path, port in _sockets(cfg) if port is not None}
+
+
+def _check_ports(cfg, problems, other_ports):
+    """The game, A2S and RCON sockets are all UDP: two on the same port
+    can't both open, in the same server or in two servers of the machine.
+    The other server isn't named: the user may not have access to it."""
+    sockets = _sockets(cfg)
     for i, (path, port) in enumerate(sockets):
+        if port is None:
+            continue
+        if port in other_ports:
+            problems.append(_problem(ERROR, path, t("check.port_used_by_other_server", port=port)))
         for other_path, other_port in sockets[:i]:
-            if port is not None and port == other_port:
+            if port == other_port:
                 problems.append(_problem(ERROR, path, t("check.port_taken", port=port, other=other_path)))

@@ -1,4 +1,10 @@
-"""Finding, starting and stopping the dedicated server process."""
+"""Finding, starting and stopping the dedicated server processes.
+
+Several servers can run from the same binary name, so a process belongs to
+a server when its -config argument is that server's config.json. A process
+started without -config can't be told apart: it only counts when the panel
+has a single server.
+"""
 
 import os
 import signal
@@ -10,10 +16,6 @@ from .. import config
 SERVER_BINARY = "./ArmaReforgerServer"
 SERVER_NAME = "ArmaReforgerServer"
 
-# The systemd unit install.sh creates for the server. It restarts the server
-# when it dies from a signal other than SIGINT, SIGTERM, SIGHUP or SIGPIPE.
-SYSTEMD_UNIT = "arma-server.service"
-
 PROC_DIR = "/proc"
 
 # Force stop: how long the server gets to quit after SIGINT, then how long to
@@ -23,19 +25,21 @@ KILL_WAIT = 5.0
 POLL_INTERVAL = 0.25
 
 
-def build_server_args():
-    """Build the launch arguments. `-loadSessionSave` is always passed: with no
-    save files it's a no-op, and including it keeps panel-launched and
-    systemd-launched starts behaving the same way. Whether new saves are made
-    is set in config.json by the Persistence card (services/persistence.py)."""
-    args = ["-config", config.SERVER_CONFIG, "-loadSessionSave"]
-    if config.MAX_FPS:
-        args.append(f"-maxFPS={config.MAX_FPS}")
+def build_server_args(server):
+    """Build the launch arguments, the ones install.sh puts in the server's
+    systemd unit. `-loadSessionSave` is always passed: with no save files
+    it's a no-op. Whether new saves are made is set in config.json by the
+    Persistence card (services/persistence.py)."""
+    args = ["-config", server.config_path, "-loadSessionSave"]
+    if server.max_fps:
+        args.append(f"-maxFPS={server.max_fps}")
+    if server.profile_root:
+        args += ["-profile", server.profile_root]
     return args
 
 
-def find_server_pids():
-    """Pids of every running server process, oldest first.
+def find_server_pids(server):
+    """Pids of the processes running `server`, oldest first.
 
     A process counts when the program it runs (argv[0]) is the server binary,
     so an editor or a `tail` with the binary's name in its arguments doesn't.
@@ -46,13 +50,28 @@ def find_server_pids():
         names = os.listdir(PROC_DIR)
     except OSError:
         return []
-    return sorted(int(name) for name in names
-                  if name.isdigit() and int(name) != os.getpid() and _is_server(int(name)))
+    target = os.path.realpath(server.config_path)
+    alone = len(config.SERVERS) == 1
+    pids = []
+    for name in names:
+        if not name.isdigit() or int(name) == os.getpid():
+            continue
+        argv = _argv(int(name))
+        if not argv or os.path.basename(argv[0]) != SERVER_NAME:
+            continue
+        config_path = _config_argument(int(name), argv)
+        if (config_path is None and alone) or (config_path is not None and os.path.realpath(config_path) == target):
+            pids.append(int(name))
+    return sorted(pids)
 
 
-def get_server_pid():
-    pids = find_server_pids()
+def get_server_pid(server):
+    pids = find_server_pids(server)
     return pids[0] if pids else None
+
+
+def is_running(server):
+    return get_server_pid(server) is not None
 
 
 def get_process_uptime(pid):
@@ -69,9 +88,11 @@ def format_uptime(seconds):
     return f"{seconds // 3600}h {(seconds % 3600) // 60}m"
 
 
-def start_server():
-    """Launch the server detached from the panel so it survives panel restarts."""
-    subprocess.Popen([SERVER_BINARY] + build_server_args(), cwd=config.SERVER_DIR,
+def start_server(server):
+    """Launch the server in a session of its own, so the panel's signals don't
+    reach it. It still belongs to the panel's systemd service, which stops it
+    when the panel is restarted."""
+    subprocess.Popen([SERVER_BINARY] + build_server_args(server), cwd=server.server_dir,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      start_new_session=True)
     time.sleep(1)
@@ -81,17 +102,18 @@ def stop_server(pid):
     subprocess.run(["kill", str(pid)], check=True)
 
 
-def force_stop():
-    """Stop every server process, even one that ignores a normal stop: SIGINT
-    first, then SIGKILL for the processes still there after INTERRUPT_WAIT.
+def force_stop(server):
+    """Stop every process of `server`, even one that ignores a normal stop:
+    SIGINT first, then SIGKILL for the processes still there after
+    INTERRUPT_WAIT.
 
     Returns {"found": pids, "killed": pids that needed SIGKILL, "remaining":
     pids still running at the end, "denied": pids the panel may not signal,
-    "systemd": whether a process belonged to the arma-server unit}.
+    "systemd": whether a process belonged to the server's systemd unit}.
     """
-    found = find_server_pids()
+    found = find_server_pids(server)
     result = {"found": found, "killed": [], "remaining": [], "denied": [],
-              "systemd": any(_in_systemd_unit(pid) for pid in found)}
+              "systemd": any(_in_systemd_unit(pid, server.systemd_unit) for pid in found)}
     alive = _signal(found, signal.SIGINT, result["denied"])
     alive = _wait_for_exit(alive, INTERRUPT_WAIT)
     if alive:
@@ -127,20 +149,41 @@ def _wait_for_exit(pids, timeout):
     return alive
 
 
-def _is_server(pid):
-    # The pid is read again each time, so a pid reused by another program
-    # after the server exited isn't mistaken for it.
+def _argv(pid):
+    # The command line is read again each time, so a pid reused by another
+    # program after the server exited isn't mistaken for it.
     try:
         with open(os.path.join(PROC_DIR, str(pid), "cmdline"), "rb") as f:
-            argv0 = f.read().split(b"\0", 1)[0]
+            data = f.read()
     except OSError:
-        return False
-    return os.path.basename(argv0.decode("utf-8", "replace")) == SERVER_NAME
+        return []
+    return [arg.decode("utf-8", "replace") for arg in data.split(b"\0")[:-1]] if data else []
 
 
-def _in_systemd_unit(pid):
+def _is_server(pid):
+    argv = _argv(pid)
+    return bool(argv) and os.path.basename(argv[0]) == SERVER_NAME
+
+
+def _config_argument(pid, argv):
+    """The config.json the process was started with, made absolute with its
+    working directory, or None when it has no -config argument (or a
+    relative one whose directory can't be read)."""
+    try:
+        path = argv[argv.index("-config") + 1]
+    except (ValueError, IndexError):
+        return None
+    if os.path.isabs(path):
+        return path
+    try:
+        return os.path.join(os.readlink(os.path.join(PROC_DIR, str(pid), "cwd")), path)
+    except OSError:
+        return None
+
+
+def _in_systemd_unit(pid, unit):
     try:
         with open(os.path.join(PROC_DIR, str(pid), "cgroup"), encoding="utf-8") as f:
-            return any(line.rstrip("\n").endswith("/" + SYSTEMD_UNIT) for line in f)
+            return any(line.rstrip("\n").endswith("/" + unit) for line in f)
     except OSError:
         return False

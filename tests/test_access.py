@@ -3,15 +3,16 @@ needs are checked before it runs."""
 
 import json
 import os
-import tempfile
+import re
 import unittest
 from unittest import mock
 
-from arma_panel import capabilities, config, create_app
+from arma_panel import capabilities, create_app
 from arma_panel.routes import monitoring
 from arma_panel.routes import server_config as config_route
 from arma_panel.security import PUBLIC
 from arma_panel.services import users
+from support import make_server, temp_dir, use_servers
 
 CSRF = "token"
 SCENARIO = "{ECC61978EDCC2B5A}Missions/23_Campaign.conf"
@@ -25,6 +26,8 @@ class AccessTestCase(unittest.TestCase):
     """A test client whose session belongs to `self.user`."""
 
     def setUp(self):
+        self.root = temp_dir(self)
+        self.server = use_servers(self, make_server(self.root), make_server(self.root, "2"))
         self.app = create_app()
         self.client = self.app.test_client()
         self.user = None
@@ -46,14 +49,14 @@ class AccessTestCase(unittest.TestCase):
 
 
 def protected_routes(app):
-    """(method, url, access) of every route, with placeholders filled in."""
+    """(method, url, access) of every route, with placeholders filled in:
+    the first server for a server, x for the rest."""
     for rule in app.url_map.iter_rules():
         if rule.endpoint == "static":
             continue
         access = getattr(app.view_functions[rule.endpoint], "panel_access", None)
-        url = rule.rule
-        for arg in rule.arguments:
-            url = url.replace(f"<{arg}>", "x")
+        url = re.sub(r"<server:server>", "1", rule.rule)
+        url = re.sub(r"<[^>]+>", "x", url)
         for method in sorted(rule.methods - {"HEAD", "OPTIONS"}):
             yield method, url, access
 
@@ -72,7 +75,7 @@ class AccessRuleTest(AccessTestCase):
         self.assertEqual(self.client.get("/api/_undeclared").status_code, 403)
 
     def test_logged_out(self):
-        self.assertEqual(self.client.get("/api/status").status_code, 401)
+        self.assertEqual(self.client.get("/api/servers/1/status").status_code, 401)
         response = self.client.get("/")
         self.assertEqual((response.status_code, response.headers["Location"]), (302, "/login"))
         self.assertEqual(self.client.get("/login").status_code, 200)
@@ -80,7 +83,7 @@ class AccessRuleTest(AccessTestCase):
     def test_a_session_of_an_unknown_user_is_logged_out(self):
         with self.client.session_transaction() as session:
             session["user"] = "gone:7"
-        self.assertEqual(self.client.get("/api/status").status_code, 401)
+        self.assertEqual(self.client.get("/api/servers/1/status").status_code, 401)
 
     def test_each_route_refuses_users_missing_its_capabilities(self):
         checked = 0
@@ -100,6 +103,12 @@ class AccessRuleTest(AccessTestCase):
         self.assertEqual(public, {"/login", "/logout", "/manifest.json", "/service-worker.js",
                                   "/themes/x/x", "/branding/x", "/login/oauth/x", "/login/oauth/x/callback"})
 
+    def test_unknown_server(self):
+        self.log_in(user_with(*capabilities.ALL))
+        for url in ("/api/servers/9/status", "/api/servers/x/status", "/servers/9"):
+            self.assertEqual(self.client.get(url).status_code, 404, url)
+        self.assertEqual(self.client.get("/api/servers/2/status").status_code, 200)
+
     def test_users_menu_is_root_only(self):
         self.log_in(user_with(*capabilities.ALL))
         self.assertEqual(self.client.get("/api/users").status_code, 403)
@@ -107,6 +116,35 @@ class AccessRuleTest(AccessTestCase):
 
     def test_root_holds_every_capability(self):
         self.assertEqual(users.ROOT.capabilities, capabilities.ALL)
+
+
+class PageTest(AccessTestCase):
+    def test_home_opens_the_server_viewed_last(self):
+        self.log_in(user_with(capabilities.READ_SERVER_STATUS))
+        response = self.client.get("/")
+        self.assertEqual((response.status_code, response.headers["Location"]), (302, "/servers/1"))
+        self.assertEqual(self.client.get("/servers/2").status_code, 200)
+        self.assertEqual(self.client.get("/").headers["Location"], "/servers/2")
+
+    def test_a_server_page_lists_the_servers(self):
+        self.log_in(user_with(capabilities.READ_SERVER_STATUS))
+        page = self.client.get("/servers/2").get_data(as_text=True)
+        self.assertIn('href="/servers/1"', page)
+        self.assertIn('href="/servers/2" data-server-tab="2" title="Server 2" aria-current="page"', page)
+
+    def test_without_any_server(self):
+        self.log_in(user_with(capabilities.MANAGE_PANEL_SETTINGS))
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("server-tabs", response.get_data(as_text=True))
+        self.assertEqual(self.client.get("/servers/1").headers["Location"], "/")
+
+    def test_server_list(self):
+        self.log_in(user_with(capabilities.READ_SERVER_STATUS))
+        with mock.patch("arma_panel.routes.servers.is_running", lambda server: server.id == "2"):
+            listed = self.client.get("/api/servers").get_json()["servers"]
+        self.assertEqual([(s["id"], s["name"], s["running"]) for s in listed],
+                         [("1", "Server 1", False), ("2", "Server 2", True)])
 
 
 class CapabilityListTest(unittest.TestCase):
@@ -128,15 +166,15 @@ class PlayersAccessTest(AccessTestCase):
     def test_the_list_needs_its_capability(self):
         result = {"state": "ok", "count": 1, "max": 64, "list_state": "ok", "can_kick": True,
                   "players": [{"id": 0, "uid": "b6955d91-4749-4cdb-9a51-e69f630ec435", "name": "Jerry"}]}
-        for name, value in (("get_players", lambda running, cfg: result), ("read_config", dict),
-                            ("get_server_pid", lambda: 4242)):
+        for name, value in (("get_players", lambda server_id, running, cfg: result),
+                            ("read_config", lambda server: {}), ("get_server_pid", lambda server: 4242)):
             patcher = mock.patch.object(monitoring, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
         self.log_in(user_with(capabilities.READ_SERVER_STATUS))
-        self.assertEqual(self.client.get("/api/players").get_json(), {"state": "ok", "count": 1, "max": 64})
+        self.assertEqual(self.client.get("/api/servers/1/players").get_json(), {"state": "ok", "count": 1, "max": 64})
         self.log_in(user_with(capabilities.READ_SERVER_STATUS, capabilities.READ_PLAYERS))
-        self.assertEqual(self.client.get("/api/players").get_json()["players"][0]["name"], "Jerry")
+        self.assertEqual(self.client.get("/api/servers/1/players").get_json()["players"][0]["name"], "Jerry")
 
 
 class ConfigAccessTest(AccessTestCase):
@@ -145,14 +183,9 @@ class ConfigAccessTest(AccessTestCase):
 
     def setUp(self):
         super().setUp()
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.path = os.path.join(tmp.name, "config.json")
-        for name, value in (("SERVER_CONFIG", self.path), ("CONFIG_BACKUP_DIR", os.path.join(tmp.name, "backups"))):
-            patcher = mock.patch.object(config, name, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
-        for name, value in (("get_server_pid", lambda: None), ("_scenario_ids", lambda: {SCENARIO})):
+        self.path = self.server.config_path
+        os.makedirs(os.path.dirname(self.path))
+        for name, value in (("get_server_pid", lambda server: None), ("_scenario_ids", lambda server: {SCENARIO})):
             patcher = mock.patch.object(config_route, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -167,33 +200,33 @@ class ConfigAccessTest(AccessTestCase):
     def test_passwords_need_their_capability(self):
         reader = [capabilities.READ_SERVER_STATUS, capabilities.READ_SERVER_CONFIG]
         self.log_in(user_with(*reader))
-        d = self.client.get("/api/config").get_json()
+        d = self.client.get("/api/servers/1/config").get_json()
         self.assertEqual(d["server_name"], "Old")
         self.assertNotIn("password", d)
         self.assertNotIn("password_admin", d)
         self.log_in(user_with(*reader, capabilities.READ_SERVER_CONFIG_PASSWORDS))
-        d = self.client.get("/api/config").get_json()
+        d = self.client.get("/api/servers/1/config").get_json()
         self.assertEqual((d["password"], d["password_admin"]), ("join", "admin"))
 
     def test_saving_passwords_needs_their_capability(self):
         editor = [capabilities.READ_SERVER_STATUS, capabilities.READ_SERVER_CONFIG, capabilities.EDIT_SERVER_CONFIG]
         self.log_in(user_with(*editor))
-        response = self.call("POST", "/api/config/save", {"server": {"server_name": "New", "password_admin": "x"}})
+        response = self.call("POST", "/api/servers/1/config/save", {"server": {"server_name": "New", "password_admin": "x"}})
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.stored()["game"]["passwordAdmin"], "admin")
-        response = self.call("POST", "/api/config/save", {"server": {"server_name": "New"}})
+        response = self.call("POST", "/api/servers/1/config/save", {"server": {"server_name": "New"}})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.stored()["game"]["name"], "New")
 
     def test_the_file_editor_needs_its_capability(self):
         self.log_in(user_with(*(capabilities.ALL - {capabilities.EDIT_CONFIG_FILE})))
-        response = self.call("POST", "/api/config/save", {"raw": {"text": "{}", "sha256": "x"}})
+        response = self.call("POST", "/api/servers/1/config/save", {"raw": {"text": "{}", "sha256": "x"}})
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.stored()["game"]["name"], "Old")
 
     def test_status_leaves_out_the_config_without_its_capability(self):
         self.log_in(user_with(capabilities.READ_SERVER_STATUS))
-        d = self.client.get("/api/status").get_json()
+        d = self.client.get("/api/servers/1/status").get_json()
         self.assertIn("running", d)
         self.assertNotIn("missions", d)
         self.assertNotIn("config_error", d)

@@ -113,6 +113,13 @@ class ConfigCheckTest(unittest.TestCase):
         self.assertError(with_change(lambda c: (c.pop("bindPort"), c.pop("publicPort"), c["a2s"].update(port=2001))),
                          "a2s.port")
 
+    def test_ports_of_the_other_servers_are_taken(self):
+        other = config_check.used_ports(json.loads(with_change(lambda c: None)))
+        self.assertEqual(other, {2001, 17777, 19999})
+        problems = config_check.check(with_change(lambda c: c["a2s"].update(port=2002)), other_ports=other)
+        self.assertEqual(sorted(p["path"] for p in problems if p["level"] == "error"), ["bindPort", "rcon.port"])
+        self.assertEqual(config_check.check(with_change(lambda c: None), other_ports={2002, 17778}), [])
+
     def test_duplicate_mod_is_a_warning(self):
         mod = {"modId": "595F2BF2F44836FB"}
         problems = self.problems(with_change(lambda c: c["game"].update(mods=[mod, mod])))

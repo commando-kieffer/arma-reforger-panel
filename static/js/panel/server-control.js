@@ -2,7 +2,7 @@
 // in the Server menu (server-menu.js).
 
 import { t } from '../i18n.js';
-import { postJson } from './api.js';
+import { postJson, serverApi } from './api.js';
 import { isBusy, setBusy, setLog } from './activity.js';
 import { fetchStatus, onStatus } from './status.js';
 
@@ -34,7 +34,7 @@ async function serverAction(action) {
   setBusy(true);
   setLog(t(PENDING_KEYS[action]), 'info');
   try {
-    const r = await postJson('/api/' + action, {});
+    const r = await postJson(serverApi('/' + action), {});
     const d = await r.json();
     if (d.ok) {
       setLog(t(DONE_KEYS[action]), 'ok');

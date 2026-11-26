@@ -3,7 +3,7 @@
 // server are in workshop.js.
 
 import { t, tn } from '../i18n.js';
-import { postForm, postJson } from './api.js';
+import { postForm, postJson, serverApi } from './api.js';
 import { setLog } from './activity.js';
 import { reloadIfUnchanged } from './changes.js';
 import { escHtml } from './format.js';
@@ -26,7 +26,7 @@ function selectedSet() {
 }
 
 function setUrl(path = '') {
-  return `/api/modsets/${encodeURIComponent(selectedId)}${path}`;
+  return serverApi(`/modsets/${encodeURIComponent(selectedId)}${path}`);
 }
 
 // Ignores clicks while a request is running, so an action can't be sent twice.
@@ -56,7 +56,7 @@ function showRestartNotice(visible) {
 }
 
 async function loadSets(selectId = selectedId) {
-  const r = await fetch('/api/modsets');
+  const r = await fetch(serverApi('/modsets'));
   if (r.status === 401) { window.location.href = '/login'; return; }
   const d = await r.json();
   if (!d.ok) {
@@ -164,7 +164,7 @@ async function submitName() {
   const body = { name };
   if (nameFormMode === 'duplicate') body.copy_from = selectedId;
   setLog(t('modsets.saving'), 'info');
-  const d = await send(renaming ? setUrl('/rename') : '/api/modsets', body);
+  const d = await send(renaming ? setUrl('/rename') : serverApi('/modsets'), body);
   if (!d.ok) { setLog(errorMessage(d), 'error'); return; }
   setLog(t(renaming ? 'modsets.renamed' : 'modsets.created', { name }), 'ok');
   closeNameForm();

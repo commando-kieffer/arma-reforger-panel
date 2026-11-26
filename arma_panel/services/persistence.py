@@ -8,7 +8,7 @@ The panel offers three modes (see the persistence section of the Bohemia wiki):
             way to turn saving off
 
 `-loadSessionSave` is always passed at launch so any existing save loads on
-start. Save files live under PROFILE_DIR/.save/ on Linux dedicated installs
+start. Save files live under the server's profile_dir/.save/ on Linux
 (Conflict / Combat Ops layout). Subdirs underneath: game/ (world/session),
 playersave/ (per-player), settings/.
 """
@@ -16,7 +16,6 @@ playersave/ (per-player), settings/.
 import os
 import shutil
 
-from .. import config
 from ..i18n import t
 from .server_config import ChangeRejected
 
@@ -100,12 +99,12 @@ def set_persistence_mode(cfg, mode):
         set_persistence_block(cfg, {})
 
 
-def save_root():
+def save_root(server):
     for sub in SAVE_SUBDIRS:
-        p = os.path.join(config.PROFILE_DIR, sub)
+        p = os.path.join(server.profile_dir, sub)
         if os.path.isdir(p):
             return p
-    return os.path.join(config.PROFILE_DIR, ".save")  # canonical Linux dedicated path
+    return os.path.join(server.profile_dir, ".save")  # canonical Linux dedicated path
 
 
 def _scan_dir(path):
@@ -128,8 +127,8 @@ def _scan_dir(path):
     return {"count": count, "bytes": total, "newest": newest or None}
 
 
-def scan_saves():
-    root = save_root()
+def scan_saves(server):
+    root = save_root(server)
     if not os.path.isdir(root):
         return {"path": root, "exists": False, "total": {"count": 0, "bytes": 0, "newest": None}, "buckets": {}}
     buckets = {name: _scan_dir(os.path.join(root, name)) for name in ("game", "playersave", "settings")}
@@ -148,12 +147,12 @@ def scan_saves():
     }
 
 
-def flush_saves():
+def flush_saves(server):
     """Remove the contents of `.save/game/` and `.save/playersave/` (world
     session + per-player data). `.save/settings/` is left alone — it holds
     non-session config the server regenerates from. Returns the count of files
     deleted."""
-    root = save_root()
+    root = save_root(server)
     if not os.path.isdir(root):
         return 0
     removed = 0

@@ -1,8 +1,9 @@
 """Scenario discovery across installed addons, and the merged scenario list.
 
-Scan results are cached per addon dir by `meta`/`.rdb` mtime so unchanged
-addons are not re-read. /api/status only ever reads that cache; a real scan
-happens when the user clicks "Rescan".
+Each server has its own scan cache (servers.py), holding the results per
+addon dir by `meta`/`.rdb` mtime so unchanged addons are not re-read. The
+status endpoint only ever reads that cache; a real scan happens when the user
+clicks "Rescan".
 """
 
 import json
@@ -10,7 +11,6 @@ import os
 import threading
 import time
 
-from ... import config
 from ...log import logger
 from ..server_config import read_config
 from .addons import (
@@ -22,22 +22,29 @@ from .addons import (
 )
 from .catalog import SCENARIO_NAME_OVERRIDES, VANILLA_SCENARIOS, apply_name_override
 
+# One scan at a time, whichever the server: they all read the disk.
 _SCAN_LOCK = threading.Lock()
-_LAST_SCAN_RESULT: dict = {"scenarios": [], "diag": None, "ts": 0.0}
+# Last scan result of each server, by server id.
+_last_scan: dict = {}
 
 
-def _scan_cache_load():
+def _remember(server, scenarios, diag):
+    _last_scan[server.id] = {"scenarios": scenarios, "diag": diag, "ts": time.time()}
+
+
+def _scan_cache_load(server):
     try:
-        with open(config.SCAN_CACHE_FILE) as f:
+        with open(server.scan_cache_file) as f:
             data = json.load(f)
         return data.get("mods", {}), data.get("mtimes", {})
     except (OSError, json.JSONDecodeError):
         return {}, {}
 
 
-def _scan_cache_save(mods, mtimes):
+def _scan_cache_save(server, mods, mtimes):
     try:
-        with open(config.SCAN_CACHE_FILE, "w") as f:
+        os.makedirs(os.path.dirname(server.scan_cache_file), exist_ok=True)
+        with open(server.scan_cache_file, "w") as f:
             json.dump({"mods": mods, "mtimes": mtimes, "saved_at": time.time()}, f)
     except OSError as e:
         logger.warning("could not write scenario cache: %s", e)
@@ -50,18 +57,18 @@ def _flatten(mods):
     return flat
 
 
-def _discover_locked(force_rescan):
+def _discover_locked(server, force_rescan):
     """Actual scan work. Caller must hold _SCAN_LOCK."""
     diag = {"candidates_tried": [], "addons_scanned": 0,
             "mods_with_scenarios": 0, "scenarios_total": 0, "errors": []}
 
-    cache_mods, cache_mtimes = ({}, {}) if force_rescan else _scan_cache_load()
+    cache_mods, cache_mtimes = ({}, {}) if force_rescan else _scan_cache_load(server)
     fresh_mods, fresh_mtimes = {}, {}
 
     seen_addon_dirs = set()
     addons_scanned = 0
 
-    for root, is_vanilla in candidate_addon_roots():
+    for root, is_vanilla in candidate_addon_roots(server):
         diag["candidates_tried"].append({"path": root, "vanilla": is_vanilla})
         for addon_dir, meta_path, rdb_path in find_addons(root):
             real_dir = os.path.realpath(addon_dir)
@@ -120,26 +127,26 @@ def _discover_locked(force_rescan):
                 fresh_mods[cache_key] = scenarios
             fresh_mtimes[cache_key] = mtime
 
-    _scan_cache_save(fresh_mods, fresh_mtimes)
+    _scan_cache_save(server, fresh_mods, fresh_mtimes)
 
     flat = _flatten(fresh_mods)
     diag["addons_scanned"] = addons_scanned
     diag["mods_with_scenarios"] = len(fresh_mods)
     diag["scenarios_total"] = len(flat)
     # Back-compat fields the old UI knew about
-    diag["workshop_dir"] = "; ".join(p for p, _ in candidate_addon_roots()) or None
+    diag["workshop_dir"] = "; ".join(p for p, _ in candidate_addon_roots(server)) or None
     diag["metas_found"]  = addons_scanned
     return flat, diag
 
 
-def discover_mod_scenarios(force_rescan=False):
+def discover_mod_scenarios(server, force_rescan=False):
     """Return (scenarios, diag).
        Lock-protected so concurrent /api/status polls or rescan clicks can't
        launch overlapping scans.  Non-rescan callers get the cached result
        without doing any disk I/O if a scan is already in progress."""
     if not force_rescan:
         # Cheap path: just read the on-disk cache.
-        cache_mods, _mtimes = _scan_cache_load()
+        cache_mods, _mtimes = _scan_cache_load(server)
         if cache_mods:
             flat = _flatten(cache_mods)
             diag = {"workshop_dir": None, "paks_found": len(cache_mods),
@@ -148,30 +155,26 @@ def discover_mod_scenarios(force_rescan=False):
 
     if not _SCAN_LOCK.acquire(blocking=force_rescan):
         # Scan in progress and we don't want to block — return whatever we have.
-        return _LAST_SCAN_RESULT["scenarios"], (_LAST_SCAN_RESULT["diag"] or {"busy": True})
+        last = _last_scan.get(server.id) or {"scenarios": [], "diag": None}
+        return last["scenarios"], (last["diag"] or {"busy": True})
     try:
-        scenarios, diag = _discover_locked(force_rescan)
-        _LAST_SCAN_RESULT["scenarios"] = scenarios
-        _LAST_SCAN_RESULT["diag"] = diag
-        _LAST_SCAN_RESULT["ts"] = time.time()
+        scenarios, diag = _discover_locked(server, force_rescan)
+        _remember(server, scenarios, diag)
         return scenarios, diag
     finally:
         _SCAN_LOCK.release()
 
 
-def refresh_scenarios():
-    """Rescan the addon folders, re-reading only the ones that changed. Used
-    after a mod is removed, so its scenarios leave the list."""
+def refresh_scenarios(server):
+    """Rescan the server's addon folders, re-reading only the ones that
+    changed. Used after a mod is removed, so its scenarios leave the list."""
     with _SCAN_LOCK:
-        scenarios, diag = _discover_locked(False)
-        _LAST_SCAN_RESULT["scenarios"] = scenarios
-        _LAST_SCAN_RESULT["diag"] = diag
-        _LAST_SCAN_RESULT["ts"] = time.time()
+        _remember(server, *_discover_locked(server, False))
 
 
-def cached_scenarios():
-    """Cheap read for /api/status — never triggers a fresh scan."""
-    cache_mods, _mtimes = _scan_cache_load()
+def cached_scenarios(server):
+    """Cheap read for the status endpoint — never triggers a fresh scan."""
+    cache_mods, _mtimes = _scan_cache_load(server)
     return _flatten(cache_mods)
 
 
@@ -187,15 +190,15 @@ def _merge_with_vanilla(discovered):
     return out
 
 
-def all_scenarios(force_rescan=False):
+def all_scenarios(server, force_rescan=False):
     """Vanilla list + auto-discovered. Returns (list, diag)."""
-    discovered, diag = discover_mod_scenarios(force_rescan=force_rescan)
+    discovered, diag = discover_mod_scenarios(server, force_rescan=force_rescan)
     return _merge_with_vanilla(discovered), diag
 
 
-def all_scenarios_cached():
-    """Like all_scenarios() but never scans — used by /api/status hot path."""
-    return _merge_with_vanilla(cached_scenarios())
+def all_scenarios_cached(server):
+    """Like all_scenarios() but never scans — used by the status hot path."""
+    return _merge_with_vanilla(cached_scenarios(server))
 
 
 def count_by_source(scenarios):
@@ -203,17 +206,17 @@ def count_by_source(scenarios):
             "from_mods": sum(1 for m in scenarios if m.get("source") != "vanilla")}
 
 
-def get_map_name(cfg=None):
+def get_map_name(server, cfg=None):
     """Display name of the configured scenario, or None if it isn't set."""
     try:
         if cfg is None:
-            cfg = read_config()
+            cfg = read_config(server)
         sid = cfg.get("game", {}).get("scenarioId", "")
         if not sid:
             return None
         # Consult the full merged list (vanilla + discovered, with overrides
         # already applied) so the dashboard tile matches the dropdown.
-        for m in all_scenarios_cached():
+        for m in all_scenarios_cached(server):
             if m["id"] == sid:
                 return m["name"]
         return sid.split("/")[-1].replace(".conf", "")

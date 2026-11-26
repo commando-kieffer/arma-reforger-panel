@@ -39,6 +39,11 @@
     "title": "Arma Reforger — Panel de gestion",
     "logout": "Se déconnecter"
   },
+  "servers": {
+    "nav_label": "Serveurs",
+    "fallback_name": "Serveur {id}",
+    "none": "Aucun serveur disponible"
+  },
   "settings": {
     "title": "Paramètres du panel",
     "close": "Fermer",
@@ -183,7 +188,7 @@
     "stopped": "Serveur arrêté",
     "restarted": "Serveur redémarré",
     "force_stop": "Arrêt forcé",
-    "confirm_force_stop": "Forcer l'arrêt du serveur ?\n\nChaque processus du serveur reçoit SIGINT, puis est tué s'il ne s'est pas arrêté au bout de 10 secondes. Le jeu risque de ne pas pouvoir sauvegarder. À n'utiliser que si Arrêter ne fonctionne pas.",
+    "confirm_force_stop": "Forcer l'arrêt de {server} ?\n\nChaque processus du serveur reçoit SIGINT, puis est tué s'il ne s'est pas arrêté au bout de 10 secondes. Le jeu risque de ne pas pouvoir sauvegarder. À n'utiliser que si Arrêter ne fonctionne pas.",
     "force_stopping": "Arrêt forcé du serveur…"
   },
   "update": {
@@ -193,7 +198,7 @@
     "validate": "Vérifier tous les fichiers installés",
     "start": "Mettre à jour le serveur",
     "stop_first": "Arrêtez le serveur pour le mettre à jour.",
-    "confirm": "Mettre à jour le serveur avec SteamCMD ?\n\nLe serveur ne pourra pas être démarré avant la fin de la mise à jour, qui peut prendre plusieurs minutes.",
+    "confirm": "Mettre à jour {server} avec SteamCMD ?\n\nLe serveur ne pourra pas être démarré avant la fin de la mise à jour, qui peut prendre plusieurs minutes.",
     "started": "Mise à jour du serveur lancée",
     "running_since": "Mise à jour en cours, lancée le {time}…",
     "done": "Mise à jour du serveur terminée.",
@@ -375,7 +380,7 @@
       "other": "{label} : {count} fichiers, {size} (dernier {age})"
     },
     "empty": "vide",
-    "confirm_flush": "Supprimer la sauvegarde de session du monde (.save/game) et les sauvegardes des joueurs (.save/playersave) ? Les paramètres du serveur sont conservés. Le prochain lancement démarrera un monde vierge. Cette action est irréversible.",
+    "confirm_flush": "Supprimer la sauvegarde de session du monde (.save/game) et les sauvegardes des joueurs (.save/playersave) de {server} ? Les paramètres du serveur sont conservés. Le prochain lancement démarrera un monde vierge. Cette action est irréversible.",
     "flushing": "Purge des sauvegardes...",
     "flushed": {
       "one": "{count} fichier de sauvegarde supprimé",
@@ -415,7 +420,8 @@
     "unknown_scenario": "Scénario inconnu du panel (jeu de base ou mods téléchargés)",
     "invalid_mod": "Entrée de mod invalide : modId doit faire de 1 à 32 caractères hexadécimaux",
     "duplicate_mod": "Le mod {mod_id} apparaît deux fois",
-    "port_taken": "Le port {port} est déjà utilisé par {other}"
+    "port_taken": "Le port {port} est déjà utilisé par {other}",
+    "port_used_by_other_server": "Le port {port} est déjà utilisé par un autre serveur de cette machine"
   },
   "logs": {
     "title": "Logs du serveur — en direct",
@@ -527,7 +533,7 @@
       "one": ". Le processus {pids} a ignoré SIGINT et a été tué",
       "other": ". Les processus {pids} ont ignoré SIGINT et ont été tués"
     },
-    "force_stop_systemd": ". Il avait été lancé par le service arma-server, qui peut le relancer dans les 10 secondes. Pour qu'il reste arrêté, lancez : sudo systemctl stop arma-server",
+    "force_stop_systemd": ". Il avait été lancé par le service {unit}, qui peut le relancer dans les 10 secondes. Pour qu'il reste arrêté, lancez : sudo systemctl stop {unit}",
     "force_stop_remaining": {
       "one": "Le processus {pids} tourne encore après SIGKILL",
       "other": "Les processus {pids} tournent encore après SIGKILL"
@@ -547,6 +553,7 @@
     "workshop_mod_not_found": "Ce mod n'est plus dans le dossier workshop",
     "workshop_remove_failed": "Impossible de supprimer le mod : {error}",
     "update_running": "Une mise à jour du serveur est déjà en cours",
+    "update_running_other": "SteamCMD met à jour un autre serveur. Réessayez une fois cette mise à jour terminée.",
     "stop_before_update": "Arrêtez le serveur avant de le mettre à jour",
     "steamcmd_missing": "SteamCMD introuvable à {path}. Indiquez son chemin avec STEAMCMD dans config.env.",
     "server_updating": "Le serveur est en cours de mise à jour avec SteamCMD ; il pourra être démarré à la fin de la mise à jour",

@@ -2,7 +2,7 @@
 // from disk.
 
 import { t, tn } from '../i18n.js';
-import { postJson } from './api.js';
+import { postJson, serverApi } from './api.js';
 import { setLog } from './activity.js';
 import { escHtml, fmtBytes } from './format.js';
 import { can } from './user.js';
@@ -39,7 +39,7 @@ function renderMod(mod, running) {
 
 export async function loadWorkshop() {
   try {
-    const r = await fetch('/api/workshop');
+    const r = await fetch(serverApi('/workshop'));
     if (r.status === 401) { window.location.href = '/login'; return; }
     const d = await r.json();
     mods = d.mods;
@@ -62,7 +62,7 @@ async function uninstall(modId) {
   pending = true;
   setLog(t('workshop.uninstalling', { name: mod.name }), 'info');
   try {
-    const d = await (await postJson(`/api/workshop/${encodeURIComponent(modId)}/uninstall`, {})).json();
+    const d = await (await postJson(serverApi(`/workshop/${encodeURIComponent(modId)}/uninstall`), {})).json();
     if (d.ok) setLog(t('workshop.uninstalled', { name: mod.name }), 'ok');
     else setLog(t('common.error', { error: d.error || t('common.unknown') }), 'error');
   } catch (e) {

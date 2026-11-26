@@ -672,6 +672,49 @@ body {
 }
 #refresh-timer { font-weight: 700; color: var(--green); }
 
+/* Server tabs, when the user can see several servers */
+.server-tabs {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+}
+.server-tab {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  max-width: 18rem;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  color: var(--fg-dim);
+  text-decoration: none;
+  border: 1px solid var(--line-strong);
+}
+.server-tab:hover { color: var(--fg); border-color: var(--green); }
+.server-tab:focus-visible { outline: 1px dashed var(--green); outline-offset: 3px; }
+.server-tab[aria-current="page"] {
+  color: var(--bg);
+  font-weight: 700;
+  background-color: var(--green);
+  border-color: var(--green);
+  box-shadow: var(--glow);
+}
+.server-tab-name { overflow: hidden; text-overflow: ellipsis; }
+.server-tab-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background-color: var(--fg-muted);
+}
+.server-tab[aria-current="page"] .server-tab-dot { box-shadow: 0 0 0 1px var(--bg); }
+.server-tab[data-state="online"] .server-tab-dot   { background-color: var(--green); }
+.server-tab[data-state="offline"] .server-tab-dot  { background-color: var(--red); }
+.server-tab[data-state="updating"] .server-tab-dot { background-color: var(--amber); }
+
+.modal-subtitle { font-size: 0.8rem; color: var(--bg); }
+
 /* Server menu: SteamCMD update and force stop */
 .checkbox-field {
   display: flex;

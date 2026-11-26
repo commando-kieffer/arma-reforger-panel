@@ -12,6 +12,7 @@ from unittest import mock
 from arma_panel import config
 from arma_panel.services import server_update
 from arma_panel.services.server_config import ChangeRejected
+from support import make_server
 
 MANIFEST = textwrap.dedent('''\
     "AppState"
@@ -46,10 +47,10 @@ class ServerUpdateTest(unittest.TestCase):
         self.steamcmd = os.path.join(tmp.name, "steamcmd.sh")
         with open(self.steamcmd, "w") as f:
             f.write(FAKE_STEAMCMD)
-        for name, value in (("SERVER_DIR", self.server_dir), ("STEAMCMD", self.steamcmd)):
-            patcher = mock.patch.object(config, name, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        self.server = make_server(tmp.name, server_dir=self.server_dir)
+        patcher = mock.patch.object(config, "STEAMCMD", self.steamcmd)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.addCleanup(self.wait)
 
     def write_manifest(self, build):
@@ -60,21 +61,21 @@ class ServerUpdateTest(unittest.TestCase):
     def run_update(self, lines, build=None, code=0, validate=False):
         args = json.dumps([lines, build, code, self.server_dir])
         with mock.patch.object(server_update, "command",
-                               lambda v: [sys.executable, self.steamcmd, args, MANIFEST]):
-            server_update.start(validate, lambda: False)
+                               lambda s, v: [sys.executable, self.steamcmd, args, MANIFEST]):
+            server_update.start(self.server, validate, lambda: False)
         return self.wait()
 
     def wait(self):
         deadline = time.monotonic() + 10
-        while server_update.is_running() and time.monotonic() < deadline:
+        while server_update.is_running(self.server) and time.monotonic() < deadline:
             time.sleep(0.05)
-        return server_update.state()
+        return server_update.state(self.server)
 
     def test_command_line(self):
-        self.assertEqual(server_update.command(True),
+        self.assertEqual(server_update.command(self.server, True),
                          [self.steamcmd, "+force_install_dir", self.server_dir, "+login", "anonymous",
                           "+app_update", "1874900", "validate", "+quit"])
-        self.assertNotIn("validate", server_update.command(False))
+        self.assertNotIn("validate", server_update.command(self.server, False))
 
     def test_update_to_a_new_build(self):
         self.write_manifest("100")
@@ -83,7 +84,7 @@ class ServerUpdateTest(unittest.TestCase):
         self.assertEqual(state["result"], "success")
         self.assertEqual((state["build_before"], state["build_after"]), ("100", "200"))
         self.assertEqual(state["output"][-1], "Success! App '1874900' fully installed.")
-        self.assertEqual(server_update.installed_build(), {"build_id": "200", "updated_at": 1730000000})
+        self.assertEqual(server_update.installed_build(self.server), {"build_id": "200", "updated_at": 1730000000})
 
     def test_already_up_to_date(self):
         self.write_manifest("100")
@@ -105,29 +106,42 @@ class ServerUpdateTest(unittest.TestCase):
 
     def test_refused_while_the_server_runs(self):
         with self.assertRaises(ChangeRejected):
-            server_update.start(False, lambda: True)
-        self.assertFalse(server_update.is_running())
+            server_update.start(self.server, False, lambda: True)
+        self.assertFalse(server_update.is_running(self.server))
 
     def test_refused_without_steamcmd(self):
         with mock.patch.object(config, "STEAMCMD", os.path.join(self.server_dir, "missing.sh")):
             with self.assertRaises(ChangeRejected):
-                server_update.start(False, lambda: False)
+                server_update.start(self.server, False, lambda: False)
 
     def test_one_update_at_a_time_and_no_server_start_meanwhile(self):
         slow = [sys.executable, "-c", "import time; time.sleep(1)"]
-        with mock.patch.object(server_update, "command", lambda v: slow):
-            server_update.start(False, lambda: False)
+        with mock.patch.object(server_update, "command", lambda s, v: slow):
+            server_update.start(self.server, False, lambda: False)
             with self.assertRaises(ChangeRejected):
-                server_update.start(False, lambda: False)
+                server_update.start(self.server, False, lambda: False)
             with self.assertRaises(ChangeRejected):
-                with server_update.no_update_running():
+                with server_update.no_update_running(self.server):
                     pass
         self.wait()
-        with server_update.no_update_running():
+        with server_update.no_update_running(self.server):
             pass
 
+    def test_one_steamcmd_at_a_time_whichever_the_server(self):
+        other = make_server(os.path.dirname(self.server_dir), "2")
+        slow = [sys.executable, "-c", "import time; time.sleep(1)"]
+        with mock.patch.object(server_update, "command", lambda s, v: slow):
+            server_update.start(self.server, False, lambda: False)
+            with self.assertRaises(ChangeRejected):
+                server_update.start(other, False, lambda: False)
+            # The other server's files aren't touched: it can start.
+            with server_update.no_update_running(other):
+                pass
+        self.assertFalse(server_update.is_running(other))
+        self.wait()
+
     def test_no_manifest(self):
-        self.assertIsNone(server_update.installed_build())
+        self.assertIsNone(server_update.installed_build(self.server))
 
 
 if __name__ == "__main__":

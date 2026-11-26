@@ -15,15 +15,15 @@ from ..services.process import format_uptime, get_process_uptime, get_server_pid
 from ..services.scenarios import all_scenarios_cached, count_by_source, get_map_name
 from ..services.server_config import ChangeRejected, ConfigError, load_config, read_config
 
-bp = Blueprint("monitoring", __name__, url_prefix="/api")
+bp = Blueprint("monitoring", __name__, url_prefix="/api/servers/<server:server>")
 
 
 @bp.get("/status")
 @requires(READ_SERVER_STATUS)
-def status():
-    pid = get_server_pid()
+def status(server):
+    pid = get_server_pid(server)
     try:
-        cfg, config_error = load_config(), None
+        cfg, config_error = load_config(server), None
     except ConfigError as e:
         cfg, config_error = {}, str(e)
     cpu, ram = get_cpu_ram(pid) if pid else (0.0, 0.0)
@@ -31,9 +31,9 @@ def status():
     uptime_sec = get_process_uptime(pid) if pid else 0
     status = {
         "running":        pid is not None,
-        "updating":       server_update.is_running(),
+        "updating":       server_update.is_running(server),
         "pid":            pid,
-        "map":            get_map_name(cfg) or t("status.unknown_mission"),
+        "map":            get_map_name(server, cfg) or t("status.unknown_mission"),
         "uptime":         format_uptime(uptime_sec) if pid else "—",
         "uptime_sec":     uptime_sec,
         "server_name":    cfg.get("game", {}).get("name", "—"),
@@ -47,7 +47,7 @@ def status():
     }
     # What the configuration cards need, for the users who see them.
     if can(READ_SERVER_CONFIG):
-        missions = all_scenarios_cached()
+        missions = all_scenarios_cached(server)
         status.update({
             "scenario_id":    cfg.get("game", {}).get("scenarioId", ""),
             "missions":       missions,
@@ -59,8 +59,8 @@ def status():
 
 @bp.get("/metrics")
 @requires(READ_SERVER_STATUS)
-def metrics():
-    pid = get_server_pid()
+def metrics(server):
+    pid = get_server_pid(server)
     cpu, ram = get_cpu_ram(pid) if pid else (0.0, 0.0)
     ram_used, ram_total = get_system_ram()
     return jsonify({
@@ -72,10 +72,10 @@ def metrics():
 
 @bp.get("/players")
 @requires(READ_SERVER_STATUS)
-def players():
+def players(server):
     """The player count, shown in the status card, and the list of players
     (names and identity IDs) for the users allowed to read it."""
-    result = get_players(get_server_pid() is not None, read_config())
+    result = get_players(server.id, get_server_pid(server) is not None, read_config(server))
     if not can(READ_PLAYERS):
         result = {key: value for key, value in result.items() if key in ("state", "count", "max")}
     return jsonify(result)
@@ -84,17 +84,17 @@ def players():
 @bp.post("/players/kick")
 @requires(KICK_PLAYERS)
 @csrf_protected
-def kick_player():
+def kick_player(server):
     """{"id": player number, "uid": identity ID}, both from the list shown.
     The player can join again (#kick isn't a ban)."""
     data = request.get_json(silent=True) or {}
     player_id, uid = data.get("id"), data.get("uid")
     if isinstance(player_id, bool) or not isinstance(player_id, int) or player_id < 0 or not isinstance(uid, str):
         return jsonify({"ok": False, "error": t("api.invalid_request")}), 400
-    if get_server_pid() is None:
+    if get_server_pid(server) is None:
         return jsonify({"ok": False, "error": t("api.server_not_running")}), 409
     try:
-        name = kick(load_config(), player_id, uid)
+        name = kick(server.id, load_config(server), player_id, uid)
     except ConfigError as e:
         return jsonify({"ok": False, "error": t("api.config_unreadable", error=e)}), 500
     except ChangeRejected as e:

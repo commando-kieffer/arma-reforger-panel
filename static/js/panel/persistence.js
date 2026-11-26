@@ -2,11 +2,12 @@
 // disk. The settings are saved from the save bar (changes.js).
 
 import { t, tn } from '../i18n.js';
-import { postJson } from './api.js';
+import { postJson, serverApi } from './api.js';
 import { setBusy, setLog } from './activity.js';
 import { markSaved, trackSection } from './changes.js';
 import { fillFields, readFields } from './fields.js';
 import { escHtml, fmtAge, fmtBytes } from './format.js';
+import { server } from './user.js';
 
 const BUCKETS = ['game', 'playersave', 'settings'];
 
@@ -52,7 +53,7 @@ function renderPersistStats(s) {
 
 export async function fetchPersistence() {
   try {
-    const r = await fetch('/api/persistence');
+    const r = await fetch(serverApi('/persistence'));
     if (!r.ok) return;
     const d = await r.json();
     modeSelect().value = d.mode;
@@ -64,11 +65,11 @@ export async function fetchPersistence() {
 }
 
 async function flushPersistence() {
-  if (!confirm(t('persistence.confirm_flush'))) return;
+  if (!confirm(t('persistence.confirm_flush', { server: server.name }))) return;
   setBusy(true);
   setLog(t('persistence.flushing'), 'info');
   try {
-    const r = await postJson('/api/persistence/flush', {});
+    const r = await postJson(serverApi('/persistence/flush'), {});
     const d = await r.json();
     if (d.ok) {
       setLog(tn('persistence.flushed', d.removed), 'ok');

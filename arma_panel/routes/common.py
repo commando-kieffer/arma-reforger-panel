@@ -25,6 +25,6 @@ def attempt(action, write_failed="api.config_write_failed"):
         return None, (jsonify({"ok": False, "error": t(write_failed, error=e)}), 500)
 
 
-def save_config(mutate):
-    """attempt() for a single update_config(mutate) call."""
-    return attempt(lambda: update_config(mutate))
+def save_config(server, mutate):
+    """attempt() for a single update_config(server, mutate) call."""
+    return attempt(lambda: update_config(server, mutate))

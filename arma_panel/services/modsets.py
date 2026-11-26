@@ -1,4 +1,5 @@
-"""Mod sets: named mod lists stored as JSON files in the panel directory.
+"""Mod sets: named mod lists stored as JSON files in each server's panel data
+(servers.py), so every server has its own sets.
 
     modsets/<id>.json   {"name": "...", "mods": [...]}
     modsets/active      id of the set in use
@@ -14,7 +15,6 @@ import re
 import secrets
 import threading
 
-from .. import config
 from ..i18n import t
 from ..log import logger
 from .files import write_atomic
@@ -29,13 +29,13 @@ ACTIVE_FILE = "active"
 _lock = threading.Lock()
 
 
-def overview():
+def overview(server):
     """All the sets, sorted by name, the id of the one in use, and whether
     config.json's mod list still matches it."""
     with _lock:
-        sets, active = _load()
+        sets, active = _load(server)
         try:
-            differs = active is not None and _config_mods(load_config()) != sets[active]["mods"]
+            differs = active is not None and _config_mods(load_config(server)) != sets[active]["mods"]
         except ConfigError:
             differs = False  # already reported by the config banner
     return {
@@ -46,101 +46,101 @@ def overview():
     }
 
 
-def get(set_id):
+def get(server, set_id):
     """The set's {"name", "mods"}."""
     with _lock:
-        sets, _active = _load()
+        sets, _active = _load(server)
         return _get(sets, set_id)
 
 
-def create(name, copy_from=None):
+def create(server, name, copy_from=None):
     """Create a set, empty or with the mods of `copy_from`. Returns its id."""
     with _lock:
-        sets, _active = _load()
+        sets, _active = _load(server)
         name = _check_name(name, sets)
         mods = list(_get(sets, copy_from)["mods"]) if copy_from is not None else []
-        set_id = _new_id(sets)
-        _write_set(set_id, {"name": name, "mods": mods})
+        set_id = _new_id(server, sets)
+        _write_set(server, set_id, {"name": name, "mods": mods})
         return set_id
 
 
-def rename(set_id, name):
+def rename(server, set_id, name):
     with _lock:
-        sets, _active = _load()
+        sets, _active = _load(server)
         data = _get(sets, set_id)
-        _write_set(set_id, {**data, "name": _check_name(name, sets, ignore=set_id)})
+        _write_set(server, set_id, {**data, "name": _check_name(name, sets, ignore=set_id)})
 
 
-def delete(set_id):
+def delete(server, set_id):
     with _lock:
-        sets, active = _load()
+        sets, active = _load(server)
         _get(sets, set_id)
         if set_id == active:
             raise ChangeRejected(t("api.modset_in_use"))
-        os.remove(_path(set_id))
+        os.remove(_path(server, set_id))
 
 
-def activate(set_id):
+def activate(server, set_id):
     """Copy the set's mods to config.json and mark it as in use."""
     with _lock:
-        sets, _active = _load()
+        sets, _active = _load(server)
         mods = _get(sets, set_id)["mods"]
-        update_config(lambda cfg: _set_config_mods(cfg, mods))
-        _write_active(set_id)
+        update_config(server, lambda cfg: _set_config_mods(cfg, mods))
+        _write_active(server, set_id)
 
 
-def change_mods(set_id, change):
+def change_mods(server, set_id, change):
     """Replace the set's mods with `change(mods)`, which returns (new mods,
     result) or raises ChangeRejected. Returns (result, whether the set is in
     use, i.e. config.json was updated too)."""
     with _lock:
-        sets, active = _load()
+        sets, active = _load(server)
         data = _get(sets, set_id)
         mods, result = change(list(data["mods"]))
         in_use = set_id == active
         if in_use:
             # config.json first: it's the file that refuses writes when it
             # was broken by hand.
-            update_config(lambda cfg: _set_config_mods(cfg, mods))
-        _write_set(set_id, {**data, "mods": mods})
+            update_config(server, lambda cfg: _set_config_mods(cfg, mods))
+        _write_set(server, set_id, {**data, "mods": mods})
         return result, in_use
 
 
-def _load():
+def _load(server):
     """Return (sets by id, active id or None). When there is no set yet, one
     is created from the mods in config.json and marked as in use."""
-    sets = _read_sets()
+    sets = _read_sets(server)
     if sets:
-        return sets, _read_active(sets)
-    mods = _config_mods(load_config())
-    set_id = _new_id(sets)
+        return sets, _read_active(server, sets)
+    mods = _config_mods(load_config(server))
+    set_id = _new_id(server, sets)
     sets[set_id] = {"name": t("modsets.default_name"),
                     "mods": [m for m in mods if isinstance(m, dict)] if isinstance(mods, list) else []}
-    _write_set(set_id, sets[set_id])
-    _write_active(set_id)
+    _write_set(server, set_id, sets[set_id])
+    _write_active(server, set_id)
     return sets, set_id
 
 
-def _read_sets():
+def _read_sets(server):
     try:
-        names = os.listdir(config.MODSETS_DIR)
+        names = os.listdir(server.modsets_dir)
     except FileNotFoundError:
         return {}
     sets = {}
     for name in names:
         set_id, ext = os.path.splitext(name)
         if ext == ".json" and ID_RE.match(set_id):
-            data = _read_set(set_id)
+            data = _read_set(server, set_id)
             if data:
                 sets[set_id] = data
     return sets
 
 
-def _read_set(set_id):
+def _read_set(server, set_id):
     # Files edited by hand that don't have the expected shape are skipped
     # rather than guessed at.
     try:
-        with open(_path(set_id), encoding="utf-8") as f:
+        with open(_path(server, set_id), encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError) as e:
         logger.warning("ignoring mod set %s: %s", set_id, e)
@@ -153,33 +153,33 @@ def _read_set(set_id):
     return {"name": data["name"], "mods": data["mods"]}
 
 
-def _read_active(sets):
+def _read_active(server, sets):
     try:
-        with open(os.path.join(config.MODSETS_DIR, ACTIVE_FILE), encoding="utf-8") as f:
+        with open(os.path.join(server.modsets_dir, ACTIVE_FILE), encoding="utf-8") as f:
             set_id = f.read().strip()
     except FileNotFoundError:
         return None
     return set_id if set_id in sets else None
 
 
-def _write_set(set_id, data):
-    os.makedirs(config.MODSETS_DIR, exist_ok=True)
-    write_atomic(_path(set_id), json.dumps(data, indent="\t", ensure_ascii=False) + "\n")
+def _write_set(server, set_id, data):
+    os.makedirs(server.modsets_dir, exist_ok=True)
+    write_atomic(_path(server, set_id), json.dumps(data, indent="\t", ensure_ascii=False) + "\n")
 
 
-def _write_active(set_id):
-    write_atomic(os.path.join(config.MODSETS_DIR, ACTIVE_FILE), set_id + "\n")
+def _write_active(server, set_id):
+    write_atomic(os.path.join(server.modsets_dir, ACTIVE_FILE), set_id + "\n")
 
 
-def _path(set_id):
-    return os.path.join(config.MODSETS_DIR, f"{set_id}.json")
+def _path(server, set_id):
+    return os.path.join(server.modsets_dir, f"{set_id}.json")
 
 
-def _new_id(sets):
+def _new_id(server, sets):
     while True:
         set_id = secrets.token_hex(4)
         # A file skipped as unreadable still exists; don't overwrite it.
-        if set_id not in sets and not os.path.exists(_path(set_id)):
+        if set_id not in sets and not os.path.exists(_path(server, set_id)):
             return set_id
 
 

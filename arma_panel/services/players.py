@@ -8,7 +8,8 @@ names) is read over RCON instead. Kicking also goes through RCON, and needs
 
 The result is cached for a few seconds so several open panels don't multiply
 the queries. A server that doesn't answer is reported as such, never as
-"0 players", and a list that can't be trusted is left out.
+"0 players", and a list that can't be trusted is left out. Each server has
+its own cache and RCON connection.
 """
 
 import threading
@@ -28,9 +29,30 @@ KICK_OUTPUT_WAIT = 1.0
 KICK_CHECK_SECONDS = 5.0
 KICK_CHECK_INTERVAL = 0.5
 
-_lock = threading.Lock()
-_cache = {"key": None, "at": 0.0, "result": None}
-_rcon = {"client": None, "problem": None}
+
+
+class _State:
+    """The cache and the RCON connection of one server."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.cache = {"key": None, "at": 0.0, "result": None}
+        self.client = None
+        self.problem = None
+
+    def close(self):
+        if self.client is not None:
+            self.client.close()
+            self.client = None
+
+
+_states = {}
+_states_lock = threading.Lock()
+
+
+def _state(server_id):
+    with _states_lock:
+        return _states.setdefault(server_id, _State())
 
 
 def _local_address(block, default_port):
@@ -77,8 +99,8 @@ def rcon_can_kick(cfg):
     return isinstance(block, dict) and block.get("permission") == "admin"
 
 
-def get_players(running, cfg):
-    """Returns {"state": ...} where state is:
+def get_players(server_id, running, cfg):
+    """Players of the server `server_id`. Returns {"state": ...} where state is:
       offline         the server process isn't running (nothing is queried)
       not_configured  config.json has no usable a2s block
       no_answer       the query failed (server starting, A2S unreachable, bad answer)
@@ -92,9 +114,10 @@ def get_players(running, cfg):
       rcon_bad_reply  the answer wasn't understood
       rcon_mismatch   the list doesn't have as many players as the A2S count
     """
+    state = _state(server_id)
     if not running:
-        with _lock:
-            _close_rcon()
+        with state.lock:
+            state.close()
         return {"state": "offline"}
     address = a2s_address(cfg)
     if address is None:
@@ -102,18 +125,19 @@ def get_players(running, cfg):
     settings = rcon_settings(cfg)
     can_kick = settings is not None and rcon_can_kick(cfg)
     key = (address, settings, can_kick)
-    with _lock:
-        if _cache["key"] == key and time.monotonic() - _cache["at"] < CACHE_SECONDS:
-            return _cache["result"]
-        result = _query(address, settings)
+    with state.lock:
+        if state.cache["key"] == key and time.monotonic() - state.cache["at"] < CACHE_SECONDS:
+            return state.cache["result"]
+        result = _query(state, address, settings)
         if result["state"] == "ok":
             result["can_kick"] = can_kick
-        _cache.update(key=key, at=time.monotonic(), result=result)
+        state.cache.update(key=key, at=time.monotonic(), result=result)
         return result
 
 
-def kick(cfg, player_id, uid):
-    """Kick player number `player_id`, once the list confirms the number
+def kick(server_id, cfg, player_id, uid):
+    """Kick player number `player_id` from the server `server_id`, once the
+    list confirms the number
     still belongs to identity `uid` (numbers are reused when players leave
     and join). Returns the player's name. Raises ChangeRejected with a
     message ready to show.
@@ -126,9 +150,10 @@ def kick(cfg, player_id, uid):
         raise ChangeRejected(t("api.kick_rcon_disabled"))
     if not rcon_can_kick(cfg):
         raise ChangeRejected(t("api.kick_needs_admin"))
-    with _lock:
-        _cache["key"] = None
-        client = _client(settings)
+    state = _state(server_id)
+    with state.lock:
+        state.cache["key"] = None
+        client = _client(state, settings)
         try:
             listed = rcon.parse_players(client.command(rcon.PLAYERS_COMMAND))
         except rcon.LoginRefused:
@@ -161,7 +186,7 @@ def kick(cfg, player_id, uid):
         raise ChangeRejected(t("api.kick_failed", answer=answer or "—"))
 
 
-def _query(address, settings):
+def _query(state, address, settings):
     try:
         info = a2s.query_info(address)
     except (a2s.A2SError, OSError):
@@ -169,7 +194,7 @@ def _query(address, settings):
     result = {"state": "ok", "count": info["players"], "max": info["max_players"],
               "players": None, "list_state": "rcon_disabled"}
     if settings is not None:
-        result["players"], result["list_state"] = _rcon_players(settings, info["players"])
+        result["players"], result["list_state"] = _rcon_players(state, settings, info["players"])
         return result
     try:
         players = a2s.query_players(address)
@@ -185,51 +210,45 @@ def _query(address, settings):
     return result
 
 
-def _rcon_players(settings, count):
+def _rcon_players(state, settings, count):
     """(players, "ok") read over RCON, or (None, reason) when there is no
     list that can be trusted. `count` is the number of players A2S reported."""
     # No need to ask who is connected when nobody is.
     if count == 0:
         return [], "ok"
     address = settings[0]
-    client = _client(settings)
+    client = _client(state, settings)
     reply = None
     try:
         reply = client.command(rcon.PLAYERS_COMMAND)
         players = rcon.parse_players(reply)
     except rcon.LoginRefused:
-        return None, _problem("rcon_refused", "the server refused the RCON password of config.json")
+        return None, _problem(state, "rcon_refused", "the server refused the RCON password of config.json")
     except rcon.RconError as e:
-        return None, _problem("rcon_bad_reply", "%s (answer: %r, server messages: %r)"
+        return None, _problem(state, "rcon_bad_reply", "%s (answer: %r, server messages: %r)"
                               % (e, reply if reply is None else reply[:1000], client.messages))
     except OSError as e:
-        return None, _problem("rcon_no_answer", "no answer on RCON port %s:%d (%s)" % (*address, e))
+        return None, _problem(state, "rcon_no_answer", "no answer on RCON port %s:%d (%s)" % (*address, e))
     # The two counts come from the same server. When they differ, either a
     # player is joining or leaving, or the list isn't complete.
     if len(players) != count:
-        return None, _problem("rcon_mismatch", "RCON lists %d players, A2S reports %d" % (len(players), count))
-    _rcon["problem"] = None
+        return None, _problem(state, "rcon_mismatch", "RCON lists %d players, A2S reports %d" % (len(players), count))
+    state.problem = None
     return players, "ok"
 
 
-def _client(settings):
+def _client(state, settings):
     """The RCON client for `settings`, kept from one call to the next."""
-    client = _rcon["client"]
+    client = state.client
     if client is None or (client.address, client.password) != settings:
-        _close_rcon()
-        client = _rcon["client"] = rcon.Client(*settings)
+        state.close()
+        client = state.client = rcon.Client(*settings)
     return client
 
 
-def _problem(reason, detail):
+def _problem(state, reason, detail):
     """Log an RCON problem when it appears rather than at every poll."""
-    if _rcon["problem"] != reason:
-        _rcon["problem"] = reason
+    if state.problem != reason:
+        state.problem = reason
         logger.warning("player list unavailable: %s", detail)
     return reason
-
-
-def _close_rcon():
-    if _rcon["client"] is not None:
-        _rcon["client"].close()
-        _rcon["client"] = None

@@ -5,6 +5,7 @@ import { t } from '../i18n.js';
 import { setLog } from './activity.js';
 import { markSaved, trackSection } from './changes.js';
 import { fillFields, readFields } from './fields.js';
+import { serverApi } from './api.js';
 
 function card() {
   return document.getElementById('gameplay-card');
@@ -16,7 +17,7 @@ function updateBattleyeWarning() {
 
 async function loadGameplay() {
   try {
-    const r = await fetch('/api/gameplay');
+    const r = await fetch(serverApi('/gameplay'));
     if (r.status === 401) { window.location.href = '/login'; return; }
     const d = await r.json();
     if (!d.ok) { setLog(t('common.error', { error: d.error || t('common.unknown') }), 'error'); return; }

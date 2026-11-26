@@ -304,9 +304,9 @@ class RconPlayersTest(unittest.TestCase):
     """get_players() with an rcon block: A2S for the count, RCON for the list."""
 
     def setUp(self):
-        players._cache.update(key=None, at=0.0, result=None)
-        players._rcon.update(problem=None)
-        self.addCleanup(players._close_rcon)
+        players._states.clear()
+        self.addCleanup(players._states.clear)
+        self.addCleanup(lambda: players._state("1").close())
         patcher = mock.patch.object(players.logger, "warning")
         self.warning = patcher.start()
         self.addCleanup(patcher.stop)
@@ -322,9 +322,9 @@ class RconPlayersTest(unittest.TestCase):
                 "rcon": {"address": address[0], "port": address[1], "password": password}}
 
     def query(self, cfg, count):
-        players._cache.update(key=None)
+        players._state("1").cache.update(key=None)
         with mock.patch.object(a2s, "query_info", return_value={"players": count, "max_players": 64}):
-            return players.get_players(True, cfg)
+            return players.get_players("1", True, cfg)
 
     def test_list(self):
         cfg = self.serve(HEADER + f"1 ; {UID_A} ; Jerry\n2 ; {UID_B} ; Hubert")
@@ -375,17 +375,18 @@ class RconPlayersTest(unittest.TestCase):
 
     def test_client_closed_when_the_server_stops(self):
         self.query(self.serve(HEADER + f"1 ; {UID_A} ; Jerry"), 1)
-        self.assertIsNotNone(players._rcon["client"])
-        self.assertEqual(players.get_players(False, {}), {"state": "offline"})
-        self.assertIsNone(players._rcon["client"])
+        self.assertIsNotNone(players._state("1").client)
+        self.assertEqual(players.get_players("1", False, {}), {"state": "offline"})
+        self.assertIsNone(players._state("1").client)
 
 
 class KickTest(unittest.TestCase):
     """kick() against a server that drops a player when it gets `#kick`."""
 
     def setUp(self):
-        players._cache.update(key=None, at=0.0, result=None)
-        self.addCleanup(players._close_rcon)
+        players._states.clear()
+        self.addCleanup(players._states.clear)
+        self.addCleanup(lambda: players._state("1").close())
         for name, value in (("KICK_CHECK_INTERVAL", 0.05), ("KICK_CHECK_SECONDS", 0.5), ("KICK_OUTPUT_WAIT", 0.1)):
             patcher = mock.patch.object(players, name, value)
             patcher.start()
@@ -415,7 +416,7 @@ class KickTest(unittest.TestCase):
         return {"a2s": {"address": "127.0.0.1"}, "rcon": block}
 
     def test_kick(self):
-        self.assertEqual(players.kick(self.config(), 2, UID_B.upper()), "Hubert")
+        self.assertEqual(players.kick("1", self.config(), 2, UID_B.upper()), "Hubert")
         self.assertIn("#kick 2", self.commands)
         self.assertEqual(list(self.connected), [1])
 
@@ -423,31 +424,31 @@ class KickTest(unittest.TestCase):
         cfg = self.config()
         for player_id, uid in ((2, UID_A), (3, UID_B)):
             with self.subTest(player_id=player_id), self.assertRaises(ChangeRejected):
-                players.kick(cfg, player_id, uid)
+                players.kick("1", cfg, player_id, uid)
         self.assertFalse(any(c.startswith("#kick") for c in self.commands))
 
     def test_player_still_connected(self):
         self.obeys = False
         with self.assertRaises(ChangeRejected):
-            players.kick(self.config(), 2, UID_B)
+            players.kick("1", self.config(), 2, UID_B)
         self.assertEqual(len(self.connected), 2)
 
     def test_needs_admin_permission(self):
         for permission in ("monitor", None):
             with self.subTest(permission=permission), self.assertRaises(ChangeRejected):
-                players.kick(self.config(permission), 2, UID_B)
+                players.kick("1", self.config(permission), 2, UID_B)
         self.assertEqual(self.commands, [])
 
     def test_needs_rcon(self):
         with self.assertRaises(ChangeRejected):
-            players.kick({"a2s": {"address": "127.0.0.1"}}, 2, UID_B)
+            players.kick("1", {"a2s": {"address": "127.0.0.1"}}, 2, UID_B)
 
     def test_can_kick_flag(self):
         cfg = self.config()
         with mock.patch.object(a2s, "query_info", return_value={"players": 2, "max_players": 64}):
-            self.assertTrue(players.get_players(True, cfg)["can_kick"])
+            self.assertTrue(players.get_players("1", True, cfg)["can_kick"])
             cfg["rcon"]["permission"] = "monitor"
-            self.assertFalse(players.get_players(True, cfg)["can_kick"])
+            self.assertFalse(players.get_players("1", True, cfg)["can_kick"])
 
 
 if __name__ == "__main__":

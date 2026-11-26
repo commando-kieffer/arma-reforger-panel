@@ -8,7 +8,7 @@
 // other is locked.
 
 import { t } from '../i18n.js';
-import { postJson } from './api.js';
+import { postJson, serverApi } from './api.js';
 import { setBusy, setLog } from './activity.js';
 import { fetchStatus } from './status.js';
 
@@ -94,7 +94,7 @@ async function saveAll() {
   showError('');
   setLog(t('changes.saving'), 'info');
   try {
-    const r = await postJson('/api/config/save', body);
+    const r = await postJson(serverApi('/config/save'), body);
     const d = await r.json();
     if (!d.ok) {
       const error = d.error || t('common.unknown');

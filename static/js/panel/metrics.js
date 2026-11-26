@@ -1,6 +1,7 @@
 // CPU and RAM charts, fed by /api/metrics every few seconds.
 
 import { t } from '../i18n.js';
+import { serverApi } from './api.js';
 
 const MAX_POINTS = 60;
 const POLL_MS = 3000;
@@ -56,7 +57,7 @@ function pushChart(chart, value) {
 
 async function fetchMetrics() {
   try {
-    const r = await fetch('/api/metrics');
+    const r = await fetch(serverApi('/metrics'));
     if (r.status === 401) { window.location.href = '/login'; return; }
     const d = await r.json();
 

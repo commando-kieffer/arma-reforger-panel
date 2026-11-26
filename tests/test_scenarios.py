@@ -2,7 +2,8 @@ import os
 import tempfile
 import unittest
 
-from arma_panel.services.scenarios.addons import scenarios_from_rdb
+from arma_panel.services.scenarios.addons import candidate_addon_roots, scenarios_from_rdb
+from support import make_server, temp_dir
 
 
 def rdb_record(path, guid):
@@ -30,6 +31,24 @@ class ScenariosFromRdbTest(unittest.TestCase):
 
     def test_ignores_path_without_length_prefix(self):
         self.assertEqual(self.scan(b"junk Missions/Fake.conf\0" + b"\0" * 14), [])
+
+
+class AddonRootsTest(unittest.TestCase):
+    def test_an_added_server_only_scans_its_own_folders(self):
+        root = temp_dir(self)
+        home = os.path.join(root, "2")
+        added = make_server(root, "2")
+        for path in (added.workshop_dir, added.server_dir, os.path.join(home, ".config", "ArmaReforger", "addons")):
+            os.makedirs(path)
+        self.assertEqual(candidate_addon_roots(added), [(added.workshop_dir, False), (added.server_dir, True)])
+
+    def test_the_first_server_also_scans_older_mod_folders(self):
+        root = temp_dir(self)
+        first = make_server(root)
+        older = os.path.join(os.path.dirname(first.server_dir), ".config", "ArmaReforger", "addons")
+        os.makedirs(older)
+        roots = [os.path.normpath(path) for path, _vanilla in candidate_addon_roots(first)]
+        self.assertIn(os.path.normpath(older), roots)
 
 
 if __name__ == "__main__":

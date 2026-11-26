@@ -17,6 +17,7 @@ from flask import current_app, g, jsonify, redirect, request, session
 from flask.sessions import SecureCookieSessionInterface
 
 from . import config
+from .capabilities import READ_SERVER_STATUS
 from .i18n import t
 from .log import logger
 from .services import users
@@ -88,6 +89,15 @@ def is_logged_in() -> bool:
 def can(*capabilities) -> bool:
     user = current_user()
     return user is not None and user.can(*capabilities)
+
+
+def visible_servers():
+    """The servers whose status the logged-in user can read, the first one
+    first."""
+    user = current_user()
+    if user is None:
+        return []
+    return [server for server in config.SERVERS if user.can(READ_SERVER_STATUS)]
 
 
 def ensure_csrf() -> str:

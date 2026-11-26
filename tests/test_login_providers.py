@@ -17,6 +17,7 @@ from unittest import mock
 from arma_panel import capabilities, config, create_app
 from arma_panel.routes import monitoring
 from arma_panel.services import login_providers, users
+from support import make_server, use_servers
 
 CSRF = "token"
 
@@ -100,6 +101,7 @@ class LoginTestCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.providers_file = os.path.join(tmp.name, "login-providers.json")
         self.users_file = os.path.join(tmp.name, "users.json")
+        use_servers(self, make_server(tmp.name))
         # Registered first so it runs last, once the paths are restored.
         self.addCleanup(login_providers.reload)
         for name, value in (("LOGIN_PROVIDERS_FILE", self.providers_file), ("USERS_FILE", self.users_file)):
@@ -161,11 +163,11 @@ class OAuthLoginTest(LoginTestCase):
         self.assertEqual((record["name"], record["provider"], record["subject"]), ("Kieffer", "ck", "42"))
         self.assertEqual(record["capabilities"], sorted(capabilities.DEFAULT))
 
-        with mock.patch.object(monitoring, "get_server_pid", lambda: None):
-            self.assertEqual(self.client.get("/api/status").status_code, 200)
-        self.assertEqual(self.client.get("/api/config").status_code, 403)
+        with mock.patch.object(monitoring, "get_server_pid", lambda server: None):
+            self.assertEqual(self.client.get("/api/servers/1/status").status_code, 200)
+        self.assertEqual(self.client.get("/api/servers/1/config").status_code, 403)
         self.assertEqual(self.client.get("/api/users").status_code, 403)
-        page = self.client.get("/").get_data(as_text=True)
+        page = self.client.get("/servers/1").get_data(as_text=True)
         self.assertIn('class="card-lock"', page)
 
     def test_a_later_login_keeps_the_capabilities_granted(self):
@@ -256,12 +258,12 @@ class UsersApiTest(LoginTestCase):
         self.assertEqual(len(d["capabilities"]), len(capabilities.CAPABILITIES))
 
     def test_set_capabilities(self):
-        self.assertEqual(self.user_client.get("/api/logs/sessions").status_code, 403)
+        self.assertEqual(self.user_client.get("/api/servers/1/logs/sessions").status_code, 403)
         granted = [capabilities.READ_SERVER_STATUS, capabilities.READ_LOGS]
         self.assertEqual(self.post("/api/users/capabilities", {"user": "ck:42", "capabilities": granted}).status_code, 200)
         self.assertEqual(self.stored_users()["ck:42"]["capabilities"], sorted(granted))
         # Applies to the user's next request.
-        self.assertEqual(self.user_client.get("/api/logs/sessions").status_code, 200)
+        self.assertEqual(self.user_client.get("/api/servers/1/logs/sessions").status_code, 200)
 
     def test_a_capability_needs_its_requirements(self):
         response = self.post("/api/users/capabilities",

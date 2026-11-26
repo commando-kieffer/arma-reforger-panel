@@ -18,7 +18,6 @@ import shutil
 import threading
 from datetime import datetime
 
-from .. import config
 from ..log import logger
 from .files import write_atomic, write_atomic_bytes
 
@@ -41,13 +40,13 @@ class ConfigChanged(Exception):
     """config.json changed since the editor loaded it; nothing is written."""
 
 
-def load_config():
-    """Parse config.json, raising ConfigError instead of guessing."""
+def load_config(server):
+    """Parse the server's config.json, raising ConfigError instead of guessing."""
     try:
-        with open(config.SERVER_CONFIG, encoding="utf-8") as f:
+        with open(server.config_path, encoding="utf-8") as f:
             cfg = json.load(f)
     except FileNotFoundError:
-        raise ConfigError(f"{config.SERVER_CONFIG} not found") from None
+        raise ConfigError(f"{server.config_path} not found") from None
     except json.JSONDecodeError as e:
         raise ConfigError(f"invalid JSON at line {e.lineno}, column {e.colno}: {e.msg}") from None
     except (OSError, UnicodeDecodeError) as e:
@@ -57,16 +56,16 @@ def load_config():
     return cfg
 
 
-def read_config():
+def read_config(server):
     """Lenient read for display only. Never use the result to write the file."""
     try:
-        return load_config()
+        return load_config(server)
     except ConfigError:
         return {}
 
 
-def update_config(mutate):
-    """Apply `mutate(cfg)` to config.json and save the result.
+def update_config(server, mutate):
+    """Apply `mutate(cfg)` to the server's config.json and save the result.
 
     Returns whatever `mutate` returns. Raises ConfigError if the current file
     can't be read, ChangeRejected if `mutate` refused the change, and OSError
@@ -74,23 +73,23 @@ def update_config(mutate):
     file isn't rewritten when `mutate` changed nothing.
     """
     with _write_lock:
-        cfg = load_config()
+        cfg = load_config(server)
         before = copy.deepcopy(cfg)
         result = mutate(cfg)
         if cfg != before:
-            _backup()
-            _write_atomic(cfg)
+            _backup(server)
+            _write_atomic(server, cfg)
         return result
 
 
-def read_config_text():
+def read_config_text(server):
     """(text, SHA-256 of the file) as stored, valid JSON or not. Raises
     ConfigError when the file can't be read."""
     try:
-        with open(config.SERVER_CONFIG, "rb") as f:
+        with open(server.config_path, "rb") as f:
             data = f.read()
     except FileNotFoundError:
-        raise ConfigError(f"{config.SERVER_CONFIG} not found") from None
+        raise ConfigError(f"{server.config_path} not found") from None
     except OSError as e:
         raise ConfigError(str(e)) from None
     try:
@@ -100,44 +99,51 @@ def read_config_text():
     return text, hashlib.sha256(data).hexdigest()
 
 
-def replace_config_text(text, expected_sha256):
+def replace_config_text(server, text, expected_sha256):
     """Replace config.json with `text`, unless the file changed since the
     version whose SHA-256 is `expected_sha256` was read: ConfigChanged is
     raised then. The text is written as is; checking it is up to the caller."""
     if not text.endswith("\n"):
         text += "\n"
     with _write_lock:
-        _, current = read_config_text()
+        _, current = read_config_text(server)
         if current != expected_sha256:
             raise ConfigChanged()
-        _backup()
+        _backup(server)
         data = text.encode("utf-8")
-        write_atomic_bytes(os.path.realpath(config.SERVER_CONFIG), data)
+        write_atomic_bytes(os.path.realpath(server.config_path), data)
         return hashlib.sha256(data).hexdigest()
 
 
-def list_backups():
+def list_backups(server):
     try:
-        names = os.listdir(config.CONFIG_BACKUP_DIR)
+        names = os.listdir(server.config_backup_dir)
     except OSError:
         return []
     return sorted(n for n in names if n.startswith("config-") and n.endswith(".json"))
 
 
-def _backup():
+def _backup(server):
     # A failed backup is logged but doesn't block the save: the atomic write
     # below is what protects the file itself.
     try:
-        os.makedirs(config.CONFIG_BACKUP_DIR, exist_ok=True)
+        os.makedirs(server.config_backup_dir, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-        shutil.copy2(config.SERVER_CONFIG, os.path.join(config.CONFIG_BACKUP_DIR, f"config-{stamp}.json"))
-        for name in list_backups()[:-BACKUP_KEEP]:
-            os.remove(os.path.join(config.CONFIG_BACKUP_DIR, name))
+        shutil.copy2(server.config_path, os.path.join(server.config_backup_dir, f"config-{stamp}.json"))
+        for name in list_backups(server)[:-BACKUP_KEEP]:
+            os.remove(os.path.join(server.config_backup_dir, name))
     except OSError as e:
         logger.warning("could not back up config.json: %s", e)
 
 
-def _write_atomic(cfg):
+def _write_atomic(server, cfg):
     # Resolve a symlinked config.json so the link keeps pointing at the new file.
-    path = os.path.realpath(config.SERVER_CONFIG)
+    path = os.path.realpath(server.config_path)
     write_atomic(path, json.dumps(cfg, indent="\t", ensure_ascii=False) + "\n")
+
+
+def server_name(server):
+    """The name players see in the server browser (game.name), or None."""
+    game = read_config(server).get("game")
+    name = game.get("name") if isinstance(game, dict) else None
+    return name.strip() if isinstance(name, str) and name.strip() else None

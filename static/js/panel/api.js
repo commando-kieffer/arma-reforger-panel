@@ -1,7 +1,14 @@
-// POST helpers for the panel API. Every state-changing call carries the CSRF
+// Helpers for the panel API. Every state-changing call carries the CSRF
 // token both as a header and in the body.
 
+import { server } from './user.js';
+
 let csrfToken = '';
+
+// URL of an endpoint of the server the page shows: serverApi('/status').
+export function serverApi(path) {
+  return `/api/servers/${encodeURIComponent(server.id)}${path}`;
+}
 
 export function setCsrfToken(token) {
   csrfToken = token;

@@ -39,6 +39,11 @@
     "title": "Arma Reforger — Management Panel",
     "logout": "Log out"
   },
+  "servers": {
+    "nav_label": "Servers",
+    "fallback_name": "Server {id}",
+    "none": "No server available"
+  },
   "settings": {
     "title": "Panel settings",
     "close": "Close",
@@ -183,7 +188,7 @@
     "stopped": "Server stopped",
     "restarted": "Server restarted",
     "force_stop": "Force stop",
-    "confirm_force_stop": "Force stop the server?\n\nEvery server process gets SIGINT, and is killed if it hasn't quit within 10 seconds. The game may not get to save. Only use this when Stop doesn't work.",
+    "confirm_force_stop": "Force stop {server}?\n\nEvery server process gets SIGINT, and is killed if it hasn't quit within 10 seconds. The game may not get to save. Only use this when Stop doesn't work.",
     "force_stopping": "Force stopping the server…"
   },
   "update": {
@@ -193,7 +198,7 @@
     "validate": "Verify every installed file",
     "start": "Update the server",
     "stop_first": "Stop the server to update it.",
-    "confirm": "Update the server with SteamCMD?\n\nThe server can't be started until the update has ended, which can take several minutes.",
+    "confirm": "Update {server} with SteamCMD?\n\nThe server can't be started until the update has ended, which can take several minutes.",
     "started": "Server update started",
     "running_since": "Update in progress, started {time}…",
     "done": "Server update finished.",
@@ -375,7 +380,7 @@
       "other": "{label}: {count} files, {size} (newest {age})"
     },
     "empty": "empty",
-    "confirm_flush": "Delete the world-session save (.save/game) and per-player saves (.save/playersave)? Server settings are kept. The next launch starts a fresh world. This cannot be undone.",
+    "confirm_flush": "Delete the world-session save (.save/game) and per-player saves (.save/playersave) of {server}? Server settings are kept. The next launch starts a fresh world. This cannot be undone.",
     "flushing": "Flushing saves...",
     "flushed": {
       "one": "Removed {count} save file",
@@ -415,7 +420,8 @@
     "unknown_scenario": "Not a scenario the panel knows (base game or downloaded mods)",
     "invalid_mod": "Invalid mod entry: modId must be 1 to 32 hexadecimal characters",
     "duplicate_mod": "Mod {mod_id} is listed twice",
-    "port_taken": "Port {port} is already used by {other}"
+    "port_taken": "Port {port} is already used by {other}",
+    "port_used_by_other_server": "Port {port} is already used by another server on this machine"
   },
   "logs": {
     "title": "Server logs — live",
@@ -527,7 +533,7 @@
       "one": ". Process {pids} ignored SIGINT and was killed",
       "other": ". Processes {pids} ignored SIGINT and were killed"
     },
-    "force_stop_systemd": ". It was started by the arma-server service, which may start it again within 10 seconds. To keep it stopped, run: sudo systemctl stop arma-server",
+    "force_stop_systemd": ". It was started by the {unit} service, which may start it again within 10 seconds. To keep it stopped, run: sudo systemctl stop {unit}",
     "force_stop_remaining": {
       "one": "Process {pids} is still running after SIGKILL",
       "other": "Processes {pids} are still running after SIGKILL"
@@ -547,6 +553,7 @@
     "workshop_mod_not_found": "This mod isn't in the workshop folder anymore",
     "workshop_remove_failed": "Could not remove the mod: {error}",
     "update_running": "A server update is already running",
+    "update_running_other": "SteamCMD is updating another server. Try again once that update has ended.",
     "stop_before_update": "Stop the server before updating it",
     "steamcmd_missing": "SteamCMD not found at {path}. Set its path with STEAMCMD in config.env.",
     "server_updating": "The server is being updated with SteamCMD; it can be started once the update has ended",

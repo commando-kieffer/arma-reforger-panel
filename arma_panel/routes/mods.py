@@ -1,4 +1,4 @@
-"""Mod sets and the mods in each of them."""
+"""A server's mod sets and the mods in each of them."""
 
 import json
 
@@ -14,7 +14,7 @@ from ..services.server_config import ChangeRejected
 from ..services.workshop import installed_versions
 from .common import attempt
 
-bp = Blueprint("mods", __name__, url_prefix="/api/modsets")
+bp = Blueprint("mods", __name__, url_prefix="/api/servers/<server:server>/modsets")
 
 
 def _attempt(action):
@@ -23,8 +23,8 @@ def _attempt(action):
 
 @bp.get("")
 @requires(READ_SERVER_CONFIG)
-def overview():
-    result, error = _attempt(modsets.overview)
+def overview(server):
+    result, error = _attempt(lambda: modsets.overview(server))
     if error:
         return error
     return jsonify({"ok": True, **result})
@@ -33,9 +33,9 @@ def overview():
 @bp.post("")
 @requires(EDIT_MODS)
 @csrf_protected
-def create_set():
+def create_set(server):
     data = request.get_json(silent=True) or {}
-    set_id, error = _attempt(lambda: modsets.create(data.get("name"), data.get("copy_from")))
+    set_id, error = _attempt(lambda: modsets.create(server, data.get("name"), data.get("copy_from")))
     if error:
         return error
     return jsonify({"ok": True, "id": set_id})
@@ -44,9 +44,9 @@ def create_set():
 @bp.post("/<set_id>/rename")
 @requires(EDIT_MODS)
 @csrf_protected
-def rename_set(set_id):
+def rename_set(server, set_id):
     data = request.get_json(silent=True) or {}
-    _, error = _attempt(lambda: modsets.rename(set_id, data.get("name")))
+    _, error = _attempt(lambda: modsets.rename(server, set_id, data.get("name")))
     if error:
         return error
     return jsonify({"ok": True})
@@ -55,8 +55,8 @@ def rename_set(set_id):
 @bp.post("/<set_id>/delete")
 @requires(EDIT_MODS)
 @csrf_protected
-def delete_set(set_id):
-    _, error = _attempt(lambda: modsets.delete(set_id))
+def delete_set(server, set_id):
+    _, error = _attempt(lambda: modsets.delete(server, set_id))
     if error:
         return error
     return jsonify({"ok": True})
@@ -65,22 +65,22 @@ def delete_set(set_id):
 @bp.post("/<set_id>/activate")
 @requires(EDIT_MODS)
 @csrf_protected
-def activate_set(set_id):
-    _, error = _attempt(lambda: modsets.activate(set_id))
+def activate_set(server, set_id):
+    _, error = _attempt(lambda: modsets.activate(server, set_id))
     if error:
         return error
-    return jsonify({"ok": True, "restart_required": get_server_pid() is not None})
+    return jsonify({"ok": True, "restart_required": get_server_pid(server) is not None})
 
 
 @bp.get("/<set_id>/export")
 @requires(READ_SERVER_CONFIG)
-def export_set(set_id):
+def export_set(server, set_id):
     """The set's mods in the import format. Mods that don't name a version
     get the one the server has downloaded, when it is known."""
-    data, error = _attempt(lambda: modsets.get(set_id))
+    data, error = _attempt(lambda: modsets.get(server, set_id))
     if error:
         return error
-    mods, missing = fill_versions(data["mods"], installed_versions())
+    mods, missing = fill_versions(data["mods"], installed_versions(server))
     return jsonify({
         "ok": True,
         "name": data["name"],
@@ -89,16 +89,16 @@ def export_set(set_id):
     })
 
 
-def _restart_required(in_use):
+def _restart_required(server, in_use):
     # Only the set in use is in config.json; editing another one doesn't
     # concern the server.
-    return in_use and get_server_pid() is not None
+    return in_use and get_server_pid(server) is not None
 
 
 @bp.post("/<set_id>/mods/add")
 @requires(EDIT_MODS)
 @csrf_protected
-def add_mod(set_id):
+def add_mod(server, set_id):
     data = request.get_json(silent=True) or {}
     norm = normalize_mod_entry({"modId": data.get("modId",""), "name": data.get("name",""), "version": data.get("version","")})
     if not norm:
@@ -111,11 +111,11 @@ def add_mod(set_id):
             raise ChangeRejected(t("api.mod_exists"))
         return mods + [norm], None
 
-    outcome, error = _attempt(lambda: modsets.change_mods(set_id, add))
+    outcome, error = _attempt(lambda: modsets.change_mods(server, set_id, add))
     if error:
         return error
     _, in_use = outcome
-    return jsonify({"ok": True, "restart_required": _restart_required(in_use)})
+    return jsonify({"ok": True, "restart_required": _restart_required(server, in_use)})
 
 
 def _read_import_request():
@@ -140,7 +140,7 @@ def _read_import_request():
 @bp.post("/<set_id>/mods/import")
 @requires(EDIT_MODS)
 @csrf_protected
-def import_mods(set_id):
+def import_mods(server, set_id):
     """Bulk-import mods into a set. Accepts either:
        - multipart/form-data with a 'file' part containing a JSON array, plus
          form fields 'mode' (replace|merge) and '_csrf'.
@@ -176,7 +176,7 @@ def import_mods(set_id):
             return merged, t("api.import_merged", added=added, present=len(valid) - added)
         return valid, tn("api.import_replaced", len(valid))
 
-    outcome, error = _attempt(lambda: modsets.change_mods(set_id, import_into))
+    outcome, error = _attempt(lambda: modsets.change_mods(server, set_id, import_into))
     if error:
         return error
     msg, in_use = outcome
@@ -185,14 +185,14 @@ def import_mods(set_id):
         "message": msg,
         "imported": len(valid),
         "skipped": skipped,
-        "restart_required": _restart_required(in_use),
+        "restart_required": _restart_required(server, in_use),
     })
 
 
 @bp.post("/<set_id>/mods/remove")
 @requires(EDIT_MODS)
 @csrf_protected
-def remove_mod(set_id):
+def remove_mod(server, set_id):
     data   = request.get_json(silent=True) or {}
     mod_id = str(data.get("modId", "")).strip().upper()
     if not mod_id:
@@ -204,8 +204,8 @@ def remove_mod(set_id):
             raise ChangeRejected(t("api.mod_not_found"))
         return kept, None
 
-    outcome, error = _attempt(lambda: modsets.change_mods(set_id, remove))
+    outcome, error = _attempt(lambda: modsets.change_mods(server, set_id, remove))
     if error:
         return error
     _, in_use = outcome
-    return jsonify({"ok": True, "restart_required": _restart_required(in_use)})
+    return jsonify({"ok": True, "restart_required": _restart_required(server, in_use)})

@@ -3,7 +3,7 @@
 // lists the players for users with CAN_READ_PLAYERS, who have the card.
 
 import { t, tn } from '../i18n.js';
-import { postJson } from './api.js';
+import { postJson, serverApi } from './api.js';
 import { setLog } from './activity.js';
 import { escHtml } from './format.js';
 import { onStatus } from './status.js';
@@ -77,7 +77,7 @@ async function fetchPlayers() {
   // the player to leave.
   if (kicking) return;
   try {
-    const r = await fetch('/api/players');
+    const r = await fetch(serverApi('/players'));
     if (r.status === 401) { window.location.href = '/login'; return; }
     render(await r.json());
   } catch (e) {
@@ -92,7 +92,7 @@ async function kickPlayer(button) {
   button.disabled = true;
   setLog(t('players.kicking', { name: kickName }), 'info');
   try {
-    const d = await (await postJson('/api/players/kick', { id: Number(kickId), uid: kickUid })).json();
+    const d = await (await postJson(serverApi('/players/kick'), { id: Number(kickId), uid: kickUid })).json();
     if (d.ok) setLog(t('players.kicked', { name: d.name || kickName }), 'ok');
     else setLog(t('common.error', { error: d.error || t('common.unknown') }), 'error');
   } catch (e) {

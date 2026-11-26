@@ -1,6 +1,6 @@
 """Locating Reforger addons on disk and reading the scenarios they ship.
 
-Reforger workshop mods unpack to <WORKSHOP_DIR>/<Name>_<HEXID>/. Each addon
+Reforger workshop mods unpack to <workshop_dir>/<Name>_<HEXID>/. Each addon
 ships a `meta` file (UTF-8-with-BOM JSON) that contains the workshop
 metadata, including a `versions[].scenarios[]` array. Each scenario entry
 is a dict with at least `name` and `gameId` (the full {HEX16}Missions/...
@@ -12,7 +12,7 @@ import json
 import os
 import re
 
-from ... import config
+from ...servers import FIRST_ID
 
 SCENARIO_GAME_ID_RE = re.compile(r'^\{[0-9A-Fa-f]{16}\}.+\.conf$')
 # Any printable ASCII after the prefix: file names can contain spaces
@@ -21,25 +21,29 @@ SCENARIO_GAME_ID_RE = re.compile(r'^\{[0-9A-Fa-f]{16}\}.+\.conf$')
 RDB_PATH_RE = re.compile(rb'Missions/[\x20-\x7e]+\.conf')
 
 
-def candidate_addon_roots():
-    """Locations to scan for addons. Each entry is (path, is_vanilla).
-    `is_vanilla=True` means anything found there is Bohemia-shipped game
-    content (the dedicated server's bundled addons), not a workshop mod."""
-    server_dir = config.SERVER_DIR
-    home = os.path.dirname(server_dir.rstrip("/")) if server_dir else os.path.expanduser("~")
-    if not home or home == "/":
-        home = os.path.expanduser("~arma") if os.path.isdir("/home/arma") else os.path.expanduser("~")
-
+def candidate_addon_roots(server):
+    """Locations to scan for the server's addons. Each entry is (path,
+    is_vanilla). `is_vanilla=True` means anything found there is
+    Bohemia-shipped game content (the dedicated server's bundled addons), not
+    a workshop mod."""
+    server_dir = server.server_dir
     roots = []
     # Workshop mod dirs (downloaded via SteamCMD / the game)
-    if config.WORKSHOP_DIR:
-        roots.append((config.WORKSHOP_DIR, False))
-    roots.extend([
-        (os.path.join(home, ".local/share/Arma Reforger/profile/addons"), False),
-        (os.path.join(home, ".local/share/Arma Reforger/addons"),         False),
-        (os.path.join(home, ".config/Arma Reforger/addons"),              False),
-        (os.path.join(home, ".config/ArmaReforger/addons"),               False),
-    ])
+    if server.workshop_dir:
+        roots.append((server.workshop_dir, False))
+    # Where older installs of the first server had their mods. The servers
+    # added later have their folders in config.env, and these would hold
+    # another server's mods.
+    if server.id == FIRST_ID:
+        home = os.path.dirname(server_dir.rstrip("/")) if server_dir else os.path.expanduser("~")
+        if not home or home == "/":
+            home = os.path.expanduser("~arma") if os.path.isdir("/home/arma") else os.path.expanduser("~")
+        roots.extend([
+            (os.path.join(home, ".local/share/Arma Reforger/profile/addons"), False),
+            (os.path.join(home, ".local/share/Arma Reforger/addons"),         False),
+            (os.path.join(home, ".config/Arma Reforger/addons"),              False),
+            (os.path.join(home, ".config/ArmaReforger/addons"),               False),
+        ])
     # Bohemia-shipped game content (Conflict, GM, CAH, Operation Omega, etc.)
     if server_dir:
         roots.extend([

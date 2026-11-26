@@ -3,9 +3,10 @@
 // leave the server unavailable for a while, so they're kept off the page.
 
 import { locale, t } from '../i18n.js';
-import { postJson } from './api.js';
+import { postJson, serverApi } from './api.js';
 import { setBusy, setLog } from './activity.js';
 import { fetchStatus, onStatus } from './status.js';
+import { server } from './user.js';
 
 const POLL_MS = 2000;
 
@@ -72,7 +73,7 @@ async function refresh() {
   timer = null;
   let d;
   try {
-    const r = await fetch('/api/server/update');
+    const r = await fetch(serverApi('/update'));
     if (r.status === 401) { window.location.href = '/login'; return; }
     d = await r.json();
   } catch (e) {
@@ -88,10 +89,10 @@ async function refresh() {
 }
 
 async function startUpdate() {
-  if (!confirm(t('update.confirm'))) return;
+  if (!confirm(t('update.confirm', { server: server.name }))) return;
   $('btn-update').disabled = true;
   try {
-    const d = await (await postJson('/api/server/update', { validate: $('update-validate').checked })).json();
+    const d = await (await postJson(serverApi('/update'), { validate: $('update-validate').checked })).json();
     if (d.ok) {
       setLog(t('update.started'), 'info');
     } else {
@@ -105,12 +106,12 @@ async function startUpdate() {
 }
 
 async function forceStop() {
-  if (!confirm(t('controls.confirm_force_stop'))) return;
+  if (!confirm(t('controls.confirm_force_stop', { server: server.name }))) return;
   setBusy(true);
   setLog(t('controls.force_stopping'), 'info');
   showResult('force-stop-result', t('controls.force_stopping'), '');
   try {
-    const d = await (await postJson('/api/force-stop', {})).json();
+    const d = await (await postJson(serverApi('/force-stop'), {})).json();
     const message = d.ok ? d.message : t('common.error', { error: d.error || t('common.unknown') });
     setLog(message, d.ok ? 'ok' : 'error');
     showResult('force-stop-result', message, d.ok ? 'ok' : 'error');

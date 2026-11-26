@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>{{ t('panel.title') }}</title>
+<title>{% if server and servers|length > 1 %}{{ server_label }} — {% endif %}{{ t('panel.title') }}</title>
 
 <!-- PWA -->
 <link rel="manifest" href="/manifest.json">
@@ -32,9 +32,11 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
       </button>
       {% endif %}
+      {% if server %}
       <button type="button" class="icon-btn" id="btn-server-menu" aria-haspopup="dialog" aria-label="{{ t('server_menu.title') }}" title="{{ t('server_menu.title') }}"{% if not can('CAN_MAINTAIN_SERVER') %} disabled{% endif %}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
       </button>
+      {% endif %}
       <button type="button" class="icon-btn" id="btn-settings" aria-haspopup="dialog" aria-label="{{ t('settings.title') }}" title="{{ t('settings.title') }}"{% if not can('CAN_MANAGE_PANEL_SETTINGS') %} disabled{% endif %}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
@@ -46,6 +48,19 @@
 
 <main class="layout">
 
+  {% if servers|length > 1 %}
+  <nav class="server-tabs" aria-label="{{ t('servers.nav_label') }}">
+    {%- for s in servers %}
+    <a class="server-tab" href="{{ url_for('pages.server_page', server=s.id) }}" data-server-tab="{{ s.id }}" title="{{ s.label }}"{% if s.id == server.id %} aria-current="page"{% endif %}>
+      <span class="server-tab-dot" aria-hidden="true"></span>
+      <span class="server-tab-name">{{ s.label }}</span>
+      <span class="visually-hidden" data-server-tab-state></span>
+    </a>
+    {%- endfor %}
+  </nav>
+  {% endif %}
+
+  {% if server %}
   <div class="config-alert" id="config-alert" role="alert"></div>
 
   <!-- Status -->
@@ -467,9 +482,16 @@
     <div id="players-list"></div>
     {% else %}{{ lock() }}{% endif %}
   </section>
+  {% else %}
+  <section class="card">
+    <h2 class="card-title">{{ t('servers.none') }}</h2>
+    {{ lock() }}
+  </section>
+  {% endif %}
 
 </main>
 
+{% if server %}
 <div class="save-bar" id="save-bar" role="region" aria-label="{{ t('changes.unsaved') }}" hidden>
   <div class="save-bar-inner">
     <div class="save-bar-text">
@@ -484,9 +506,10 @@
     </div>
   </div>
 </div>
+{% endif %}
 
 <footer class="site-footer">
-  <p>{{ t('footer.logged_in_as', name=user.name) }} &nbsp;|&nbsp; {{ t('footer.refresh_in') }} <span id="refresh-timer">10</span>{{ t('footer.seconds_unit') }} &nbsp;|&nbsp; Panel v3.0</p>
+  <p>{{ t('footer.logged_in_as', name=user.name) }}{% if server %} &nbsp;|&nbsp; {{ t('footer.refresh_in') }} <span id="refresh-timer">10</span>{{ t('footer.seconds_unit') }}{% endif %} &nbsp;|&nbsp; Panel v3.0</p>
 </footer>
 
 {% if can('CAN_MANAGE_PANEL_SETTINGS') %}
@@ -553,11 +576,14 @@
 </dialog>
 {% endif %}
 
-{% if can('CAN_MAINTAIN_SERVER') %}
+{% if server and can('CAN_MAINTAIN_SERVER') %}
 <dialog class="modal" id="server-dialog" aria-labelledby="server-dialog-title">
   <div class="modal-form">
     <div class="modal-header">
-      <h2 class="card-title" id="server-dialog-title">{{ t('server_menu.title') }}</h2>
+      <div>
+        <h2 class="card-title" id="server-dialog-title">{{ t('server_menu.title') }}</h2>
+        <div class="modal-subtitle">{{ server_label }}</div>
+      </div>
       <button type="button" class="modal-close" data-dialog-close aria-label="{{ t('settings.close') }}">✕</button>
     </div>
 
@@ -601,8 +627,9 @@
 </dialog>
 {% endif %}
 
-{#- What the scripts need to know of the user: user.js. #}
-<script type="application/json" id="panel-user">{{ {'name': user.name, 'root': user.is_root, 'capabilities': user.capabilities|sort}|tojson }}</script>
+{#- What the scripts need to know of the user and the server shown: user.js. #}
+<script type="application/json" id="panel-user">{{ {'name': user.name, 'root': user.is_root, 'capabilities': user.capabilities|sort,
+  'server': {'id': server.id, 'name': server_label} if server else none}|tojson }}</script>
 {% include 'partials/i18n_data.html' %}
 <script type="module" src="{{ url_for('static', filename='js/panel/main.js') }}"></script>
 </body>

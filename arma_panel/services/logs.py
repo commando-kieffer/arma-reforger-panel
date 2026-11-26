@@ -1,6 +1,6 @@
 """Access to the server's console logs.
 
-The server writes one directory per start in LOG_DIR, named after the start
+The server writes one directory per start in its log folder, named after the start
 time (logs_2026-09-29_23-59-10), holding console.log, error.log and script.log.
 """
 
@@ -11,16 +11,14 @@ import subprocess
 import tempfile
 import zipfile
 
-from .. import config
-
 SESSION_NAME_RE = re.compile(r"^logs_(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})$")
 LOG_FILES = ("console.log", "error.log", "script.log")
 
 
-def get_latest_log():
-    """Path of console.log in the newest `logs_*` directory, or None."""
+def get_latest_log(server):
+    """Path of console.log in the server's newest `logs_*` directory, or None."""
     try:
-        dirs = sorted(glob.glob(f"{config.LOG_DIR}/logs_*"), reverse=True)
+        dirs = sorted(glob.glob(os.path.join(glob.escape(server.log_dir), "logs_*")), reverse=True)
         if not dirs:
             return None
         path = os.path.join(dirs[0], "console.log")
@@ -51,17 +49,17 @@ def _log_files(session_path):
     return files
 
 
-def list_sessions():
+def list_sessions(server):
     """Session directories, newest first. The names are zero-padded
     timestamps, so sorting them by name sorts them by date."""
     try:
-        names = os.listdir(config.LOG_DIR)
+        names = os.listdir(server.log_dir)
     except OSError:
         return []
     sessions = []
     for name in sorted(names, reverse=True):
         match = SESSION_NAME_RE.match(name)
-        path = os.path.join(config.LOG_DIR, name)
+        path = os.path.join(server.log_dir, name)
         if not match or not os.path.isdir(path) or os.path.islink(path):
             continue
         date, hours, minutes, seconds = match.groups()
@@ -75,29 +73,29 @@ def list_sessions():
     return sessions
 
 
-def session_dir(name):
+def session_dir(server, name):
     """Path of the session directory `name`, or None if there is no such
     session. `name` has to appear in the directory listing, so a request can't
     point anywhere else."""
     if not SESSION_NAME_RE.match(name):
         return None
     try:
-        if name not in os.listdir(config.LOG_DIR):
+        if name not in os.listdir(server.log_dir):
             return None
     except OSError:
         return None
-    path = os.path.join(config.LOG_DIR, name)
+    path = os.path.join(server.log_dir, name)
     return path if os.path.isdir(path) and not os.path.islink(path) else None
 
 
-def zip_session(name):
+def zip_session(server, name):
     """Zip the log files of session `name` into a temporary file.
 
     Returns the open file, positioned at the start, or None when the session
     doesn't exist or has none of the log files. Zipping first also takes a
     snapshot of logs the server is still writing to.
     """
-    path = session_dir(name)
+    path = session_dir(server, name)
     if path is None:
         return None
     files = _log_files(path)

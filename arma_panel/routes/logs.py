@@ -4,24 +4,23 @@ import os
 
 from flask import Blueprint, abort, jsonify, request, send_file
 
-from .. import config
 from ..capabilities import READ_LOGS
 from ..security import requires
 from ..services import logs
 
-bp = Blueprint("logs", __name__, url_prefix="/api/logs")
+bp = Blueprint("logs", __name__, url_prefix="/api/servers/<server:server>/logs")
 
 MAX_TAIL_LINES = 1000
 
 
 @bp.get("")
 @requires(READ_LOGS)
-def live_tail():
+def live_tail(server):
     try:
         n = min(max(int(request.args.get("lines", 100)), 1), MAX_TAIL_LINES)
     except ValueError:
         n = 100
-    path = logs.get_latest_log()
+    path = logs.get_latest_log(server)
     if not path:
         return jsonify({"lines": [], "path": None})
     try:
@@ -32,14 +31,14 @@ def live_tail():
 
 @bp.get("/sessions")
 @requires(READ_LOGS)
-def sessions():
-    return jsonify({"sessions": logs.list_sessions(), "log_dir": config.LOG_DIR})
+def sessions(server):
+    return jsonify({"sessions": logs.list_sessions(server), "log_dir": server.log_dir})
 
 
 @bp.get("/sessions/<name>/download")
 @requires(READ_LOGS)
-def download_session(name):
-    archive = logs.zip_session(name)
+def download_session(server, name):
+    archive = logs.zip_session(server, name)
     if archive is None:
         abort(404)
     size = archive.seek(0, os.SEEK_END)

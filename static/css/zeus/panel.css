@@ -728,6 +728,56 @@ a.link-btn { text-decoration: none; }
 @keyframes ping  { 0% { transform: scale(1); opacity: 0.25; } 100% { transform: scale(2.5); opacity: 0; } }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
+/* Server tabs, when the user can see several servers */
+.server-tabs {
+  display: flex;
+  gap: 0.35rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.35rem;
+  overflow-x: auto;
+  background-color: var(--surface);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-card);
+}
+.server-tab {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  max-width: 18rem;
+  padding: 0.55rem 1.1rem;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  text-decoration: none;
+  transition: background-color var(--transition), color var(--transition);
+}
+.server-tab:hover { color: var(--ink); background-color: var(--line-faint); }
+.server-tab:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+.server-tab[aria-current="page"] {
+  color: #FFFFFF;
+  background-image: var(--gradient-night);
+  box-shadow: var(--shadow-float);
+}
+.server-tab-name { overflow: hidden; text-overflow: ellipsis; }
+.server-tab-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--ink-muted);
+}
+.server-tab[aria-current="page"] .server-tab-dot { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
+.server-tab[data-state="online"] .server-tab-dot   { background-color: var(--online); }
+.server-tab[data-state="offline"] .server-tab-dot  { background-color: var(--offline); }
+.server-tab[data-state="updating"] .server-tab-dot { background-color: var(--warn); }
+
+.modal-subtitle { margin-top: 0.3rem; font-size: 0.85rem; color: var(--ink-soft); }
+
 /* Server menu: SteamCMD update and force stop */
 .checkbox-field {
   display: flex;

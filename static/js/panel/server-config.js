@@ -2,7 +2,7 @@
 // save bar (changes.js).
 
 import { t, tn } from '../i18n.js';
-import { postJson } from './api.js';
+import { postJson, serverApi } from './api.js';
 import { setLog } from './activity.js';
 import { hasChanges, markSaved, trackSection } from './changes.js';
 import { fillFields, readFields } from './fields.js';
@@ -31,7 +31,7 @@ function readConfig() {
 // status poll: refilling it every 10 s would wipe edits that aren't saved yet.
 async function loadConfig() {
   try {
-    const r = await fetch('/api/config');
+    const r = await fetch(serverApi('/config'));
     if (r.status === 401) { window.location.href = '/login'; return; }
     const d = await r.json();
     if (!d.ok) { setLog(t('common.error', { error: d.error || t('common.unknown') }), 'error'); return; }
@@ -98,7 +98,7 @@ async function rescanScenarios() {
   if (btn) btn.disabled = true;
   setLog(t('config.scanning'), 'info');
   try {
-    const r = await postJson('/api/scenarios/rescan', {});
+    const r = await postJson(serverApi('/scenarios/rescan'), {});
     const d = await r.json();
     if (d.ok) {
       renderMissionSelect(d.missions, d.missions_count);

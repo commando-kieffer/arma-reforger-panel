@@ -130,7 +130,7 @@ class GetPlayersTest(unittest.TestCase):
     CFG = {"a2s": {"address": "0.0.0.0", "port": 17777}}
 
     def setUp(self):
-        players._cache.update(key=None, at=0.0, result=None)
+        players._states.clear()
 
     def test_address(self):
         self.assertEqual(players.a2s_address(self.CFG), ("127.0.0.1", 17777))
@@ -139,32 +139,32 @@ class GetPlayersTest(unittest.TestCase):
         self.assertIsNone(players.a2s_address({"a2s": {"address": "1.2.3.4", "port": "17777"}}))
 
     def test_offline_and_not_configured(self):
-        self.assertEqual(players.get_players(False, self.CFG), {"state": "offline"})
-        self.assertEqual(players.get_players(True, {}), {"state": "not_configured"})
+        self.assertEqual(players.get_players("1", False, self.CFG), {"state": "offline"})
+        self.assertEqual(players.get_players("1", True, {}), {"state": "not_configured"})
 
     def test_no_answer(self):
         with mock.patch.object(a2s, "query_info", side_effect=socket.timeout()):
-            self.assertEqual(players.get_players(True, self.CFG), {"state": "no_answer"})
+            self.assertEqual(players.get_players("1", True, self.CFG), {"state": "no_answer"})
 
     def test_count_only_when_list_fails(self):
         with mock.patch.object(a2s, "query_info", return_value={"players": 4, "max_players": 32}), \
              mock.patch.object(a2s, "query_players", side_effect=A2SError("bad")):
-            result = players.get_players(True, self.CFG)
+            result = players.get_players("1", True, self.CFG)
         self.assertEqual(result, {"state": "ok", "count": 4, "max": 32, "players": None, "list_state": "rcon_disabled",
                                   "can_kick": False})
 
     def test_count_only_when_no_names(self):
         with mock.patch.object(a2s, "query_info", return_value={"players": 2, "max_players": 32}), \
              mock.patch.object(a2s, "query_players", return_value=[{"name": "", "duration": 5}] * 2):
-            result = players.get_players(True, self.CFG)
+            result = players.get_players("1", True, self.CFG)
         self.assertEqual((result["players"], result["list_state"]), (None, "rcon_disabled"))
 
     def test_list_sorted_and_cached(self):
         entries = [{"name": "A", "duration": 10}, {"name": "B", "duration": 300}]
         with mock.patch.object(a2s, "query_info", return_value={"players": 2, "max_players": 32}) as info, \
              mock.patch.object(a2s, "query_players", return_value=entries):
-            first = players.get_players(True, self.CFG)
-            second = players.get_players(True, self.CFG)
+            first = players.get_players("1", True, self.CFG)
+            second = players.get_players("1", True, self.CFG)
         self.assertEqual([p["name"] for p in first["players"]], ["B", "A"])
         self.assertEqual(first["list_state"], "ok")
         self.assertIs(first, second)
