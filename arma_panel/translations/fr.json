@@ -99,6 +99,9 @@
       "other": "{count} capacités"
     },
     "sensitive": "sensible",
+    "panel": "Panel",
+    "servers": "Serveurs",
+    "capability": "Capacité",
     "requires": "Nécessite {names}.",
     "save": "Enregistrer",
     "remove": "Supprimer l'utilisateur",
@@ -561,6 +564,7 @@
     "unknown_capability": "Capacité inconnue : {name}",
     "capability_requires": "{name} nécessite {required}",
     "unknown_user": "Cet utilisateur n'est pas enregistré (supprimé entre-temps ?)",
+    "unknown_server": "Ce serveur n'est pas dans config.env",
     "users_unreadable": "users.json est illisible : voir le journal du panel",
     "users_write_failed": "Impossible d'enregistrer users.json : {error}"
   }

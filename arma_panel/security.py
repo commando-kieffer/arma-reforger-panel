@@ -4,6 +4,8 @@ response headers.
 Every route declares who may use it: @public, @requires(capabilities...) or
 @root_only. check_access() runs before each request and refuses a route that
 declares nothing, so a route can't be left open by forgetting a decorator.
+The capabilities held per server are checked on the server of the route
+(<server:server>); a route without one can only need panel-wide ones.
 """
 
 import hmac
@@ -20,6 +22,7 @@ from . import config
 from .capabilities import READ_SERVER_STATUS
 from .i18n import t
 from .log import logger
+from .servers import Server
 from .services import users
 
 LOGIN_WINDOW_SEC = 60.0
@@ -86,9 +89,17 @@ def is_logged_in() -> bool:
     return current_user() is not None
 
 
+def request_server_id():
+    """Id of the server the request is about, or None for a route without one."""
+    server = (request.view_args or {}).get("server")
+    return server.id if isinstance(server, Server) else None
+
+
 def can(*capabilities) -> bool:
+    """Whether the logged-in user holds `capabilities`, on the server of the
+    request for the ones held per server."""
     user = current_user()
-    return user is not None and user.can(*capabilities)
+    return user is not None and user.can(*capabilities, server=request_server_id())
 
 
 def visible_servers():
@@ -97,7 +108,7 @@ def visible_servers():
     user = current_user()
     if user is None:
         return []
-    return [server for server in config.SERVERS if user.can(READ_SERVER_STATUS)]
+    return [server for server in config.SERVERS if user.can(READ_SERVER_STATUS, server=server.id)]
 
 
 def ensure_csrf() -> str:
@@ -150,7 +161,7 @@ def check_access():
         return _forbidden()
     if access == ROOT_ONLY and not user.is_root:
         return _forbidden()
-    if isinstance(access, frozenset) and not user.can(*access):
+    if isinstance(access, frozenset) and not user.can(*access, server=request_server_id()):
         return _forbidden()
     return None
 

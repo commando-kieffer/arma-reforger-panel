@@ -99,6 +99,9 @@
       "other": "{count} capabilities"
     },
     "sensitive": "sensitive",
+    "panel": "Panel",
+    "servers": "Servers",
+    "capability": "Capability",
     "requires": "Needs {names}.",
     "save": "Save",
     "remove": "Remove user",
@@ -561,6 +564,7 @@
     "unknown_capability": "Unknown capability: {name}",
     "capability_requires": "{name} needs {required}",
     "unknown_user": "This user isn't recorded (removed in the meantime?)",
+    "unknown_server": "This server isn't in config.env",
     "users_unreadable": "users.json can't be read: see the panel's log",
     "users_write_failed": "Could not save users.json: {error}"
   }

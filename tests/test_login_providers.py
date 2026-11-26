@@ -161,7 +161,8 @@ class OAuthLoginTest(LoginTestCase):
         self.assertEqual(self.session_user(), "ck:42")
         record = self.stored_users()["ck:42"]
         self.assertEqual((record["name"], record["provider"], record["subject"]), ("Kieffer", "ck", "42"))
-        self.assertEqual(record["capabilities"], sorted(capabilities.DEFAULT))
+        self.assertEqual(record["capabilities"], [])
+        self.assertEqual(record["servers"], {"1": sorted(capabilities.DEFAULT)})
 
         with mock.patch.object(monitoring, "get_server_pid", lambda server: None):
             self.assertEqual(self.client.get("/api/servers/1/status").status_code, 200)
@@ -173,10 +174,11 @@ class OAuthLoginTest(LoginTestCase):
     def test_a_later_login_keeps_the_capabilities_granted(self):
         self.approve(self.start_login())
         granted = [capabilities.READ_SERVER_STATUS, capabilities.READ_LOGS]
-        users.set_capabilities("ck:42", granted)
+        users.set_capabilities("ck:42", [capabilities.MANAGE_PANEL_SETTINGS], {"1": granted})
         self.client.post("/logout")
         self.approve(self.start_login(), code="code-2")
-        self.assertEqual(self.stored_users()["ck:42"]["capabilities"], sorted(granted))
+        record = self.stored_users()["ck:42"]
+        self.assertEqual((record["capabilities"], record["servers"]), ([capabilities.MANAGE_PANEL_SETTINGS], {"1": sorted(granted)}))
 
     def test_wrong_state_is_refused(self):
         query = self.start_login()
@@ -256,25 +258,36 @@ class UsersApiTest(LoginTestCase):
         self.assertEqual([u["key"] for u in d["users"]], ["ck:42"])
         self.assertEqual(d["users"][0]["provider_label"], "CK forum")
         self.assertEqual(len(d["capabilities"]), len(capabilities.CAPABILITIES))
+        self.assertEqual(d["servers"], [{"id": "1", "name": "Server 1"}])
+        self.assertEqual((d["users"][0]["panel"], d["users"][0]["servers"]), ([], {"1": sorted(capabilities.DEFAULT)}))
 
     def test_set_capabilities(self):
         self.assertEqual(self.user_client.get("/api/servers/1/logs/sessions").status_code, 403)
         granted = [capabilities.READ_SERVER_STATUS, capabilities.READ_LOGS]
-        self.assertEqual(self.post("/api/users/capabilities", {"user": "ck:42", "capabilities": granted}).status_code, 200)
-        self.assertEqual(self.stored_users()["ck:42"]["capabilities"], sorted(granted))
+        response = self.post("/api/users/capabilities", {"user": "ck:42", "panel": [], "servers": {"1": granted}})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.stored_users()["ck:42"]["servers"], {"1": sorted(granted)})
         # Applies to the user's next request.
         self.assertEqual(self.user_client.get("/api/servers/1/logs/sessions").status_code, 200)
 
     def test_a_capability_needs_its_requirements(self):
-        response = self.post("/api/users/capabilities",
-                             {"user": "ck:42", "capabilities": [capabilities.READ_SERVER_STATUS, capabilities.KICK_PLAYERS]})
+        response = self.post("/api/users/capabilities", {
+            "user": "ck:42", "panel": [],
+            "servers": {"1": [capabilities.READ_SERVER_STATUS, capabilities.KICK_PLAYERS]}})
         self.assertEqual(response.status_code, 400)
         self.assertIn(capabilities.READ_PLAYERS, response.get_json()["error"])
-        self.assertEqual(self.stored_users()["ck:42"]["capabilities"], sorted(capabilities.DEFAULT))
+        self.assertEqual(self.stored_users()["ck:42"]["servers"], {"1": sorted(capabilities.DEFAULT)})
 
-    def test_unknown_capability_or_user(self):
-        self.assertEqual(self.post("/api/users/capabilities", {"user": "ck:42", "capabilities": ["CAN_FLY"]}).status_code, 400)
-        self.assertEqual(self.post("/api/users/capabilities", {"user": "ck:7", "capabilities": []}).status_code, 400)
+    def test_unknown_capability_server_or_user(self):
+        for body in ({"user": "ck:42", "panel": [], "servers": {"1": ["CAN_FLY"]}},
+                     # Each capability in its own scope.
+                     {"user": "ck:42", "panel": [capabilities.READ_SERVER_STATUS], "servers": {}},
+                     {"user": "ck:42", "panel": [], "servers": {"1": [capabilities.MANAGE_PANEL_SETTINGS]}},
+                     {"user": "ck:42", "panel": [], "servers": {"9": []}},
+                     {"user": "ck:42", "panel": [], "servers": ["1"]},
+                     {"user": "ck:7", "panel": [], "servers": {}}):
+            with self.subTest(body=body):
+                self.assertEqual(self.post("/api/users/capabilities", body).status_code, 400)
 
     def test_delete_logs_the_user_out(self):
         self.assertEqual(self.post("/api/users/delete", {"user": "ck:42"}).status_code, 200)
@@ -282,15 +295,32 @@ class UsersApiTest(LoginTestCase):
         self.assertEqual(self.user_client.get("/api/csrf").status_code, 401)
 
     def test_only_root(self):
-        users.set_capabilities("ck:42", sorted(capabilities.ALL))
+        users.set_capabilities("ck:42", sorted(capabilities.PANEL_CAPABILITIES),
+                               {"1": sorted(capabilities.SERVER_CAPABILITIES)})
         self.assertEqual(self.user_client.get("/api/users").status_code, 403)
 
     def test_capabilities_edited_by_hand_are_checked(self):
         data = {"users": {"ck:42": {**self.stored_users()["ck:42"],
-                                    "capabilities": [capabilities.KICK_PLAYERS, "CAN_FLY", capabilities.READ_SERVER_STATUS]}}}
+                                    "servers": {"1": [capabilities.KICK_PLAYERS, "CAN_FLY",
+                                                      capabilities.READ_SERVER_STATUS, capabilities.MANAGE_PANEL_SETTINGS]}}}}
         with open(self.users_file, "w", encoding="utf-8") as f:
             json.dump(data, f)
-        self.assertEqual(users.from_session("ck:42").capabilities, frozenset({capabilities.READ_SERVER_STATUS}))
+        user = users.from_session("ck:42")
+        self.assertEqual(user.on_server("1"), frozenset({capabilities.READ_SERVER_STATUS}))
+        self.assertEqual(user.panel, frozenset())
+
+    def test_records_of_a_single_server_panel_apply_to_the_first_server(self):
+        legacy = [capabilities.READ_SERVER_STATUS, capabilities.READ_LOGS, capabilities.MANAGE_PANEL_SETTINGS]
+        record = {key: value for key, value in self.stored_users()["ck:42"].items() if key != "servers"}
+        with open(self.users_file, "w", encoding="utf-8") as f:
+            json.dump({"users": {"ck:42": {**record, "capabilities": legacy}}}, f)
+        user = users.from_session("ck:42")
+        self.assertEqual(user.on_server("1"), frozenset(legacy[:2]))
+        self.assertEqual(user.panel, frozenset({capabilities.MANAGE_PANEL_SETTINGS}))
+        # Saved in the current form at the next change.
+        users.set_capabilities("ck:42", [capabilities.MANAGE_PANEL_SETTINGS], {})
+        stored = self.stored_users()["ck:42"]
+        self.assertEqual((stored["capabilities"], stored["servers"]), ([capabilities.MANAGE_PANEL_SETTINGS], {"1": sorted(legacy[:2])}))
 
 
 class ProviderFileTest(unittest.TestCase):

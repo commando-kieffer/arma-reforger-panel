@@ -1,13 +1,15 @@
 """The Users menu: the people who logged in through a login system, and the
-capabilities the root user grants them. Root only."""
+capabilities the root user grants them, panel-wide and on each server. Root
+only."""
 
 from flask import Blueprint, jsonify, request
 
-from .. import capabilities
+from .. import capabilities, config
 from ..i18n import t
 from ..security import csrf_protected, root_only
 from ..services import login_providers, users
 from .common import attempt
+from .pages import server_label
 
 bp = Blueprint("users", __name__, url_prefix="/api/users")
 
@@ -29,7 +31,8 @@ def list_users():
         "ok": True,
         "users": found,
         "providers": [{"id": p.id, "label": p.label} for p in login_providers.all_providers()],
-        "capabilities": [{"name": c.name, "requires": list(c.requires), "sensitive": c.sensitive}
+        "servers": [{"id": s.id, "name": server_label(s)} for s in config.SERVERS],
+        "capabilities": [{"name": c.name, "requires": list(c.requires), "sensitive": c.sensitive, "scope": c.scope}
                          for c in capabilities.CAPABILITIES],
         "default": sorted(capabilities.DEFAULT),
     })
@@ -39,10 +42,12 @@ def list_users():
 @root_only
 @csrf_protected
 def set_capabilities():
-    """{"user": key, "capabilities": [names]}: the whole list, replacing the
-    user's. Each capability needs the ones it requires."""
+    """{"user": key, "panel": [names], "servers": {server id: [names]}}: the
+    lists replace the user's, for the servers given. Each capability needs
+    the ones it requires."""
     data = request.get_json(silent=True) or {}
-    _, error = _attempt(lambda: users.set_capabilities(str(data.get("user", "")), data.get("capabilities")))
+    _, error = _attempt(lambda: users.set_capabilities(str(data.get("user", "")), data.get("panel"),
+                                                       data.get("servers")))
     if error:
         return error
     return jsonify({"ok": True})

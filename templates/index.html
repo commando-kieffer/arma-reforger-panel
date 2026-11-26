@@ -627,8 +627,9 @@
 </dialog>
 {% endif %}
 
-{#- What the scripts need to know of the user and the server shown: user.js. #}
-<script type="application/json" id="panel-user">{{ {'name': user.name, 'root': user.is_root, 'capabilities': user.capabilities|sort,
+{#- What the scripts need to know of the user and the server shown: user.js.
+    The capabilities are the panel-wide ones and those on this server. #}
+<script type="application/json" id="panel-user">{{ {'name': user.name, 'root': user.is_root, 'capabilities': capabilities,
   'server': {'id': server.id, 'name': server_label} if server else none}|tojson }}</script>
 {% include 'partials/i18n_data.html' %}
 <script type="module" src="{{ url_for('static', filename='js/panel/main.js') }}"></script>

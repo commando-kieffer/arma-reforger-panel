@@ -1,6 +1,8 @@
 // Users menu (root only): the people who logged in with a login system, and
-// the capabilities each one holds. A capability comes with the ones it
-// requires: ticking it ticks them, and unticking one unticks what needs it.
+// the capabilities each one holds, panel-wide and on each server: a grid
+// with a row per capability and a column per server. A capability comes
+// with the ones it requires on the same server: ticking it ticks them, and
+// unticking one unticks what needs it.
 
 import { locale, t, tn } from '../i18n.js';
 import { postJson } from './api.js';
@@ -8,7 +10,8 @@ import { escHtml } from './format.js';
 
 const $ = id => document.getElementById(id);
 
-let catalog = [];  // [{ name, requires, sensitive }], in the server's order
+let catalog = [];  // [{ name, requires, sensitive, scope }], in the server's order
+let servers = [];  // [{ id, name }]
 let pending = false;
 
 function fmtDate(epochSeconds) {
@@ -20,33 +23,69 @@ function showError(message) {
   $('users-error').hidden = !message;
 }
 
-function renderCapability(capability, held) {
+function describe(capability) {
   const requires = capability.requires.length
     ? ' ' + t('users.requires', { names: capability.requires.join(', ') }) : '';
   const sensitive = capability.sensitive
     ? ` <span class="badge badge--sensitive">${t('users.sensitive')}</span>` : '';
   return `
+    <span class="capability-text">
+      <code>${escHtml(capability.name)}</code>${sensitive}
+      <span class="capability-desc">${escHtml(t('capabilities.' + capability.name) + requires)}</span>
+    </span>`;
+}
+
+function renderPanel(user) {
+  const rows = catalog.filter(c => c.scope === 'panel').map(c => `
     <label class="capability">
-      <input type="checkbox" value="${escHtml(capability.name)}"${held ? ' checked' : ''} />
-      <span class="capability-text">
-        <code>${escHtml(capability.name)}</code>${sensitive}
-        <span class="capability-desc">${escHtml(t('capabilities.' + capability.name) + requires)}</span>
-      </span>
-    </label>`;
+      <input type="checkbox" data-scope="panel" value="${escHtml(c.name)}"${user.panel.includes(c.name) ? ' checked' : ''} />
+      ${describe(c)}
+    </label>`);
+  return `
+    <h4 class="capability-group">${t('users.panel')}</h4>
+    <div class="capability-list">${rows.join('')}</div>`;
+}
+
+function renderServers(user) {
+  const head = servers.map(s =>
+    `<th scope="col" class="capability-server" title="${escHtml(s.name)}"><span>${escHtml(s.name)}</span></th>`).join('');
+  const rows = catalog.filter(c => c.scope === 'server').map(c => {
+    const cells = servers.map(s => {
+      const held = (user.servers[s.id] || []).includes(c.name);
+      const label = `${c.name} — ${s.name}`;
+      return `<td><input type="checkbox" data-server="${escHtml(s.id)}" value="${escHtml(c.name)}"
+        aria-label="${escHtml(label)}" title="${escHtml(label)}"${held ? ' checked' : ''} /></td>`;
+    }).join('');
+    return `<tr><th scope="row">${describe(c)}</th>${cells}</tr>`;
+  });
+  return `
+    <h4 class="capability-group">${t('users.servers')}</h4>
+    <div class="capability-table-wrap">
+      <table class="capability-table">
+        <thead><tr><th scope="col">${t('users.capability')}</th>${head}</tr></thead>
+        <tbody>${rows.join('')}</tbody>
+      </table>
+    </div>`;
+}
+
+function meta(user) {
+  const provider = user.provider_label || t('users.provider_missing');
+  const counts = servers.length > 1
+    ? servers.map(s => `${s.name}: ${tn('users.count', (user.servers[s.id] || []).length)}`)
+    : [tn('users.count', (user.servers[servers[0]?.id] || []).length)];
+  return [t('users.meta', { provider, date: fmtDate(user.last_login_at) }), ...counts].join(' · ');
 }
 
 function renderUser(user, open) {
-  const provider = user.provider_label || t('users.provider_missing');
-  const meta = t('users.meta', { provider, date: fmtDate(user.last_login_at) })
-    + ' · ' + tn('users.count', user.capabilities.length);
   return `
     <details class="user-entry" data-user="${escHtml(user.key)}" data-name="${escHtml(user.name)}"${open ? ' open' : ''}>
       <summary>
         <span class="user-name">${escHtml(user.name)}</span>
-        <span class="user-meta">${escHtml(meta)}</span>
+        <span class="user-meta">${escHtml(meta(user))}</span>
       </summary>
       <div class="user-capabilities">
-        ${catalog.map(c => renderCapability(c, user.capabilities.includes(c.name))).join('')}
+        ${renderPanel(user)}
+        ${renderServers(user)}
       </div>
       <div class="card-actions">
         <button type="button" class="btn btn-solid btn-sm" data-user-save>${t('users.save')}</button>
@@ -62,15 +101,25 @@ async function load(openKey) {
   const d = await r.json();
   if (!d.ok) { showError(t('users.load_failed', { error: d.error || t('common.unknown') })); return; }
   catalog = d.capabilities;
+  servers = d.servers;
   $('users-no-providers').hidden = d.providers.length > 0;
   $('users-list').innerHTML = d.users.length
     ? d.users.map(user => renderUser(user, user.key === openKey)).join('')
     : `<div class="mods-placeholder is-empty">${t('users.empty')}</div>`;
 }
 
+// The checkboxes `box` is ticked or unticked with: those of the same server,
+// or the panel-wide ones.
+function groupOf(entry, box) {
+  const selector = box.dataset.server !== undefined
+    ? `input[data-server="${CSS.escape(box.dataset.server)}"]`
+    : 'input[data-scope="panel"]';
+  return new Map([...entry.querySelectorAll(selector)].map(b => [b.value, b]));
+}
+
 // Keeps each ticked capability with what it requires.
 function followRequirements(entry, box) {
-  const boxes = new Map([...entry.querySelectorAll('input[type="checkbox"]')].map(b => [b.value, b]));
+  const boxes = groupOf(entry, box);
   if (box.checked) {
     const todo = [box.value];
     while (todo.length) {
@@ -105,9 +154,17 @@ async function run(action) {
   }
 }
 
+function ticked(entry, selector) {
+  return [...entry.querySelectorAll(`${selector}:checked`)].map(b => b.value);
+}
+
 async function save(entry) {
-  const names = [...entry.querySelectorAll('input[type="checkbox"]:checked')].map(b => b.value);
-  const d = await (await postJson('/api/users/capabilities', { user: entry.dataset.user, capabilities: names })).json();
+  const body = {
+    user: entry.dataset.user,
+    panel: ticked(entry, 'input[data-scope="panel"]'),
+    servers: Object.fromEntries(servers.map(s => [s.id, ticked(entry, `input[data-server="${CSS.escape(s.id)}"]`)])),
+  };
+  const d = await (await postJson('/api/users/capabilities', body)).json();
   if (!d.ok) { showError(t('common.error', { error: d.error || t('common.unknown') })); return; }
   await load(entry.dataset.user);
 }

@@ -18,8 +18,13 @@ CSRF = "token"
 SCENARIO = "{ECC61978EDCC2B5A}Missions/23_Campaign.conf"
 
 
-def user_with(*names):
-    return users.User("test:1", "Tester", frozenset(names))
+def user_with(*names, servers=("1", "2")):
+    """A user holding `names`: the panel-wide ones, and the others on each of
+    `servers`. They hold nothing on the other servers of the tests."""
+    names = frozenset(names)
+    return users.User("test:1", "Tester", names & capabilities.PANEL_CAPABILITIES,
+                      {server_id: names & capabilities.SERVER_CAPABILITIES if server_id in servers else frozenset()
+                       for server_id in ("1", "2")})
 
 
 class AccessTestCase(unittest.TestCase):
@@ -115,7 +120,42 @@ class AccessRuleTest(AccessTestCase):
         self.assertEqual(self.call("POST", "/api/users/delete", {"user": "test:1"}).status_code, 403)
 
     def test_root_holds_every_capability(self):
-        self.assertEqual(users.ROOT.capabilities, capabilities.ALL)
+        self.assertTrue(users.ROOT.can(*capabilities.ALL, server="1"))
+        self.assertTrue(users.ROOT.can(capabilities.MANAGE_PANEL_SETTINGS))
+
+    def test_a_user_holding_everything_can_use_every_route(self):
+        # Also catches a route needing a per-server capability without a server.
+        self.log_in(user_with(*capabilities.ALL))
+        refused = [f"{method} {url}" for method, url, access in protected_routes(self.app)
+                   if isinstance(access, frozenset) and self.call(method, url).status_code == 403]
+        self.assertEqual(refused, [])
+
+
+class ServerCapabilitiesTest(AccessTestCase):
+    """Capabilities held on one server give nothing on another."""
+
+    def test_capabilities_apply_to_their_server_only(self):
+        self.log_in(user_with(capabilities.READ_SERVER_STATUS, capabilities.READ_LOGS, servers=("2",)))
+        self.assertEqual(self.client.get("/api/servers/2/logs/sessions").status_code, 200)
+        self.assertEqual(self.client.get("/api/servers/1/logs/sessions").status_code, 403)
+
+    def test_a_server_not_set_for_the_user_gives_the_default(self):
+        user = users.User("test:1", "Tester", frozenset(), {"1": frozenset()})
+        self.assertFalse(user.can(capabilities.READ_SERVER_STATUS, server="1"))
+        self.assertTrue(user.can(capabilities.READ_SERVER_STATUS, server="2"))
+        self.assertFalse(user.can(capabilities.READ_LOGS, server="2"))
+
+    def test_per_server_capabilities_need_a_server(self):
+        user = user_with(*capabilities.ALL)
+        self.assertFalse(user.can(capabilities.READ_SERVER_STATUS))
+        self.assertTrue(user.can(capabilities.MANAGE_PANEL_SETTINGS))
+
+    def test_only_the_servers_the_user_sees(self):
+        self.log_in(user_with(capabilities.READ_SERVER_STATUS, servers=("2",)))
+        self.assertEqual(self.client.get("/").headers["Location"], "/servers/2")
+        self.assertEqual(self.client.get("/servers/1").headers["Location"], "/")
+        self.assertEqual([s["id"] for s in self.client.get("/api/servers").get_json()["servers"]], ["2"])
+        self.assertNotIn("server-tabs", self.client.get("/servers/2").get_data(as_text=True))
 
 
 class PageTest(AccessTestCase):
@@ -133,7 +173,7 @@ class PageTest(AccessTestCase):
         self.assertIn('href="/servers/2" data-server-tab="2" title="Server 2" aria-current="page"', page)
 
     def test_without_any_server(self):
-        self.log_in(user_with(capabilities.MANAGE_PANEL_SETTINGS))
+        self.log_in(user_with(capabilities.MANAGE_PANEL_SETTINGS, servers=()))
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         self.assertNotIn("server-tabs", response.get_data(as_text=True))
@@ -154,6 +194,11 @@ class CapabilityListTest(unittest.TestCase):
             for required in capability.requires:
                 self.assertIn(required, seen, capability.name)
             seen.add(capability.name)
+
+    def test_requirements_have_the_same_scope(self):
+        for capability in capabilities.CAPABILITIES:
+            for required in capability.requires:
+                self.assertEqual(capabilities.scope_of(required), capability.scope, capability.name)
 
     def test_missing_requirements(self):
         self.assertEqual(capabilities.missing_requirements([capabilities.KICK_PLAYERS]),

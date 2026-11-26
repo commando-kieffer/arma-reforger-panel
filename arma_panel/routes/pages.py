@@ -34,7 +34,7 @@ def server_label(server):
 @bp.app_context_processor
 def inject_user():
     """The logged-in user, and can(capability) for the templates to show or
-    lock what depends on it."""
+    lock what depends on it, on the server of the page."""
     return {"user": current_user(), "can": can}
 
 
@@ -48,7 +48,7 @@ def index():
         last = next((s for s in servers if s.id == session.get("server")), servers[0])
         return redirect(url_for("pages.server_page", server=last))
     ensure_csrf()
-    return render_template("index.html", server=None, servers=[])
+    return render_template("index.html", server=None, servers=[], capabilities=sorted(current_user().held()))
 
 
 @bp.get("/servers/<server:server>")
@@ -59,4 +59,5 @@ def server_page(server):
     ensure_csrf()
     session["server"] = server.id
     servers = [{"id": s.id, "label": server_label(s)} for s in visible_servers()]
-    return render_template("index.html", server=server, server_label=server_label(server), servers=servers)
+    return render_template("index.html", server=server, server_label=server_label(server), servers=servers,
+                           capabilities=sorted(current_user().held(server.id)))

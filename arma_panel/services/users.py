@@ -1,16 +1,24 @@
 """Panel users and the capabilities they hold.
 
 The root user logs in with the panel password of config.env and holds every
-capability. The others log in through a login system of login-providers.json
-(services/login_providers.py). The first time they do, they're recorded with
-the default capabilities, and the root user grants them more from the Users
-menu.
+capability on every server. The others log in through a login system of
+login-providers.json (services/login_providers.py). The first time they do,
+they're recorded with the default capabilities on each server, and the root
+user grants them more from the Users menu.
 
 users.json, in the panel directory:
 
-    {"users": {"ck-forum:42": {"provider": "ck-forum", "subject": "42", "name": "Kieffer",
-                               "capabilities": ["CAN_READ_SERVER_STATUS"],
-                               "created_at": 1730000000, "last_login_at": 1730000000}}}
+    {"users": {"ck-forum:42": {
+        "provider": "ck-forum", "subject": "42", "name": "Kieffer",
+        "capabilities": ["CAN_MANAGE_PANEL_SETTINGS"],
+        "servers": {"1": ["CAN_READ_SERVER_STATUS", "CAN_READ_LOGS"], "2": []},
+        "created_at": 1730000000, "last_login_at": 1730000000}}}
+
+"capabilities" holds the panel-wide capabilities and "servers" those of each
+server, by server id. A server missing from "servers" (one added to
+config.env after the root user last saved the user) gives the default
+capabilities. Records written before the panel had several servers have no
+"servers": their "capabilities" then also hold those of the first server.
 
 A session only holds the user's key: the record is read at each request, so
 a change of capabilities applies at once, and a session whose user was
@@ -21,11 +29,12 @@ import json
 import os
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .. import capabilities, config
 from ..i18n import t
 from ..log import logger
+from ..servers import FIRST_ID
 from . import login_providers
 from .files import write_atomic
 from .server_config import ChangeRejected
@@ -39,18 +48,38 @@ class UsersUnreadable(Exception):
     """users.json exists but can't be read: nobody but root can log in."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class User:
     key: str
     name: str
-    capabilities: frozenset
+    # Panel-wide capabilities.
+    panel: frozenset = frozenset()
+    # Capabilities on each server, by server id.
+    servers: dict = field(default_factory=dict)
     is_root: bool = False
 
-    def can(self, *names):
-        return set(names) <= self.capabilities
+    def on_server(self, server_id):
+        """The capabilities the user holds on the server `server_id`."""
+        if self.is_root:
+            return capabilities.SERVER_CAPABILITIES
+        return self.servers.get(server_id, capabilities.DEFAULT)
+
+    def held(self, server_id=None):
+        """Every capability the user holds, panel-wide and on the server
+        `server_id` when one is given."""
+        if self.is_root:
+            return capabilities.ALL if server_id else capabilities.PANEL_CAPABILITIES
+        return self.panel | (self.on_server(server_id) if server_id else frozenset())
+
+    def can(self, *names, server=None):
+        """Whether the user holds all of `names`: the panel-wide ones, and
+        the others on the server whose id is `server`. A capability held per
+        server is refused without a server."""
+        held = self.held(server)
+        return all(name in held for name in names)
 
 
-ROOT = User(ROOT_KEY, "root", capabilities.ALL, is_root=True)
+ROOT = User(ROOT_KEY, "root", is_root=True)
 
 
 def from_session(key):
@@ -71,17 +100,19 @@ def from_session(key):
 
 def record_login(provider_id, subject, name):
     """Record a login through a login system and return the user. A user
-    seen for the first time gets the default capabilities. Raises
-    UsersUnreadable or OSError."""
+    seen for the first time gets the default capabilities on every server.
+    Raises UsersUnreadable or OSError."""
     key = f"{provider_id}:{subject}"
     now = int(time.time())
     with _lock:
         data = _read()
         record = data["users"].get(key)
         if not isinstance(record, dict):
-            record = {"provider": provider_id, "subject": subject,
-                      "capabilities": sorted(capabilities.DEFAULT), "created_at": now}
-            logger.info("new panel user %s (%s), with %s", key, name, ", ".join(record["capabilities"]))
+            record = {"provider": provider_id, "subject": subject, "capabilities": [],
+                      "servers": {server.id: sorted(capabilities.DEFAULT) for server in config.SERVERS},
+                      "created_at": now}
+            logger.info("new panel user %s (%s), with %s on every server", key, name,
+                        ", ".join(sorted(capabilities.DEFAULT)))
         record.update(name=name, last_login_at=now)
         data["users"][key] = record
         _write(data)
@@ -89,43 +120,51 @@ def record_login(provider_id, subject, name):
 
 
 def all_users():
-    """Every recorded user, most recent login first, as plain dicts."""
+    """Every recorded user, most recent login first, as plain dicts, with
+    their capabilities on each server of config.env."""
     users = []
     for key, record in _read()["users"].items():
         if not isinstance(record, dict):
             continue
         provider = login_providers.get(record.get("provider"))
+        user = _user(key, record)
         users.append({
             "key": key,
             "name": record.get("name") or key,
             "provider": record.get("provider"),
             "provider_label": provider.label if provider else None,
             "subject": record.get("subject"),
-            "capabilities": sorted(_user(key, record).capabilities),
+            "panel": sorted(user.panel),
+            "servers": {server.id: sorted(user.on_server(server.id)) for server in config.SERVERS},
             "created_at": record.get("created_at"),
             "last_login_at": record.get("last_login_at"),
         })
     return sorted(users, key=lambda u: u["last_login_at"] or 0, reverse=True)
 
 
-def set_capabilities(key, names):
-    """Replace a user's capabilities. Raises ChangeRejected."""
-    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+def set_capabilities(key, panel, servers):
+    """Replace a user's panel-wide capabilities with `panel`, and their
+    capabilities on each server of `servers` ({server id: names}); the
+    servers left out keep theirs. Raises ChangeRejected."""
+    panel = _checked(panel, capabilities.PANEL)
+    if not isinstance(servers, dict):
         raise ChangeRejected(t("api.invalid_request"))
-    unknown = sorted(set(names) - capabilities.ALL)
-    if unknown:
-        raise ChangeRejected(t("api.unknown_capability", name=unknown[0]))
-    missing = capabilities.missing_requirements(names)
-    if missing:
-        raise ChangeRejected(t("api.capability_requires", name=missing[0][0], required=missing[0][1]))
+    checked = {}
+    for server_id, names in servers.items():
+        if config.server_by_id(server_id) is None:
+            raise ChangeRejected(t("api.unknown_server"))
+        checked[server_id] = _checked(names, capabilities.SERVER)
     with _lock:
         data = _read()
         record = data["users"].get(key)
         if not isinstance(record, dict):
             raise ChangeRejected(t("api.unknown_user"))
-        record["capabilities"] = sorted(set(names))
+        stored = _stored_servers(record)
+        stored.update({server_id: sorted(names) for server_id, names in checked.items()})
+        record.update(capabilities=sorted(panel), servers=stored)
         _write(data)
-    logger.info("capabilities of panel user %s set to: %s", key, ", ".join(sorted(set(names))) or "none")
+    logger.info("capabilities of panel user %s set to: panel %s; %s", key, ", ".join(sorted(panel)) or "none",
+                "; ".join(f"server {sid} {', '.join(sorted(names)) or 'none'}" for sid, names in sorted(checked.items())))
 
 
 def delete(key):
@@ -139,10 +178,38 @@ def delete(key):
     logger.info("panel user %s removed", key)
 
 
+def _checked(names, scope):
+    """`names` as a set, once they're known capabilities of `scope`, each
+    with the ones it requires. Raises ChangeRejected."""
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise ChangeRejected(t("api.invalid_request"))
+    unknown = sorted(n for n in names if capabilities.scope_of(n) != scope)
+    if unknown:
+        raise ChangeRejected(t("api.unknown_capability", name=unknown[0]))
+    missing = capabilities.missing_requirements(names)
+    if missing:
+        raise ChangeRejected(t("api.capability_requires", name=missing[0][0], required=missing[0][1]))
+    return set(names)
+
+
+def _names(stored):
+    return {n for n in stored if isinstance(n, str)} if isinstance(stored, list) else set()
+
+
+def _stored_servers(record):
+    """{server id: [names]} of a record, the older single-server records
+    included: their list held the first server's capabilities too."""
+    stored = record.get("servers")
+    if isinstance(stored, dict):
+        return {sid: sorted(_names(names)) for sid, names in stored.items() if isinstance(sid, str)}
+    return {FIRST_ID: sorted(_names(record.get("capabilities")) & capabilities.SERVER_CAPABILITIES)}
+
+
 def _user(key, record):
-    stored = record.get("capabilities")
-    names = {n for n in stored if isinstance(n, str)} if isinstance(stored, list) else set()
-    return User(key, str(record.get("name") or key), capabilities.effective(names))
+    panel = capabilities.effective(_names(record.get("capabilities")) & capabilities.PANEL_CAPABILITIES)
+    servers = {sid: capabilities.effective(set(names) & capabilities.SERVER_CAPABILITIES)
+               for sid, names in _stored_servers(record).items()}
+    return User(key, str(record.get("name") or key), panel, servers)
 
 
 def _read():

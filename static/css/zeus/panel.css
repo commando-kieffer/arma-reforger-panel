@@ -153,6 +153,42 @@ body {
 .capability-desc { display: block; color: var(--ink-soft); }
 .badge.badge--sensitive { background-image: none; background-color: var(--offline); }
 
+/* Capabilities of a user: panel-wide, then a grid of the servers' */
+.capability-group {
+  margin: 0.5rem 0 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.capability-list { display: flex; flex-direction: column; gap: 0.5rem; }
+.capability-table-wrap { overflow-x: auto; }
+.capability-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.capability-table th,
+.capability-table td { padding: 0.45rem 0.5rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line-faint); }
+.capability-table thead th { font-size: 12px; font-weight: 700; color: var(--ink-soft); border-bottom-color: var(--line); }
+.capability-table tbody th { font-weight: 400; }
+.capability-table tbody tr:hover { background-color: var(--line-faint); }
+.capability-table .capability-server,
+.capability-table td { width: 1%; text-align: center; }
+.capability-server span {
+  display: inline-block;
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.capability-table input { width: auto; margin: 0.2rem 0 0; padding: 0; accent-color: var(--info); cursor: pointer; }
+@media (max-width: 600px) {
+  .capability-table th,
+  .capability-table td { padding-left: 0.3rem; padding-right: 0.3rem; }
+  .capability-server span { max-width: 4.5rem; }
+  /* Long names, such as CAN_EDIT_SERVER_CONFIG_PASSWORDS, would set the width. */
+  .capability-table tbody th { overflow-wrap: anywhere; }
+}
+
 .theme-actions { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin-top: 0.75rem; }
 
 .theme-upload { display: flex; flex-direction: column; gap: 0.9rem; }
