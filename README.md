@@ -20,7 +20,8 @@ A lightweight, self-hosted web panel for managing your **Arma Reforger dedicated
 - **Mod sets** — Keep several named mod lists and pick the one the server loads at its next start; add, remove or import Workshop mods in each, and delete downloaded mods from the server's disk
 - **Config editor** — Edit server name, scenario, passwords, max players, server browser visibility and crossplay without touching the filesystem; changes in any card are saved together from a bar at the bottom of the page
 - **config.json editor** — Edit the whole `config.json` for the settings the cards don't cover (ACE settings, for example), checked as you type before it can be saved
-- **Users** — Log in with your own login system (OAuth2, e.g. a XenForo forum) besides the root password, with per-user capabilities set by root
+- **Several servers** — Run more than one server on the machine, each in its own tab of the panel; `install.sh --add-server` installs the next one
+- **Users** — Log in with your own login system (OAuth2, e.g. a XenForo forum) besides the root password, with capabilities set by root for each user and each server
 - **PWA support** — Installable as a native app on Android and iOS
 - **English and French** — Switch the interface language from the panel header or the login screen
 - **Single config file** — All settings in one `config.env`, no code editing required
@@ -94,6 +95,20 @@ sudo bash install.sh --update
 
 This copies updated panel files and restarts the service. Your `config.env`, `login-providers.json` and `users.json` are preserved.
 
+A server started with the panel's Start button belongs to the panel's systemd service, so restarting the panel stops it. When such a server is running, the update lists it and asks before changing anything; servers started with `systemctl start arma-server` aren't affected.
+
+---
+
+### Option D — Add another server
+
+With the first server and the panel installed (option A or B):
+
+```bash
+sudo bash install.sh --add-server
+```
+
+The installer asks for the new server's name, passwords, max players, ports (the next free ones are suggested, and the ones the other servers use are refused), public IP and FPS cap. It then downloads the server to `/home/arma/server-<n>`, writes its `config.json` and an `arma-server-<n>` systemd service, adds it to `config.env` and restarts the panel, which shows it in a tab of its own. If UFW is on, it offers to allow the new game and A2S ports. Run it again for a third server. See [Several servers](#several-servers).
+
 ---
 
 ## Configuration
@@ -129,6 +144,8 @@ MAX_FPS=60
 STEAMCMD=/home/arma/steamcmd/steamcmd.sh
 ```
 
+These keys describe the first server. The servers added with `install.sh --add-server` have numbered keys (`SERVER_2_DIR`, ...), see [Several servers](#several-servers).
+
 After editing, restart the panel:
 ```bash
 sudo systemctl restart arma-panel
@@ -155,11 +172,33 @@ Each row starts with the player's number in the server's `#players` list, which 
 
 ### Server menu: update and force stop
 
-The server icon in the header opens the **Server maintenance** menu, which holds the actions that can leave the server unavailable for a while. Each one asks for confirmation.
+The server icon in the header opens the **Server maintenance** menu of the server shown, which holds the actions that can leave it unavailable for a while. Each one asks for confirmation, naming the server.
 
-**Update the server** runs SteamCMD as the installer does (`+force_install_dir <SERVER_DIR> +login anonymous +app_update 1874900 +quit`), with its output shown live. The server has to be stopped first, and can't be started until the update has ended. The update counts as done only when SteamCMD prints its success line for the app (`Success! App '1874900' fully installed.` or `... already up to date.`); the installed build before and after is read from `steamapps/appmanifest_1874900.acf` in the server directory. **Verify every installed file** adds `validate`, which also downloads again any damaged file but takes longer. SteamCMD is looked for at `STEAMCMD` in `config.env` (default `/home/arma/steamcmd/steamcmd.sh`, where the installer puts it). An update still running after 2 hours is stopped. Mods aren't updated here: the server downloads their updates when it starts.
+**Update the server** runs SteamCMD as the installer does (`+force_install_dir <SERVER_DIR> +login anonymous +app_update 1874900 +quit`), with its output shown live. The server has to be stopped first, and can't be started until the update has ended. The update counts as done only when SteamCMD prints its success line for the app (`Success! App '1874900' fully installed.` or `... already up to date.`); the installed build before and after is read from `steamapps/appmanifest_1874900.acf` in the server directory. **Verify every installed file** adds `validate`, which also downloads again any damaged file but takes longer. SteamCMD is looked for at `STEAMCMD` in `config.env` (default `/home/arma/steamcmd/steamcmd.sh`, where the installer puts it). An update still running after 2 hours is stopped. Every server has its own install, but they share SteamCMD, which can't run twice: one update runs at a time, whichever the server. Mods aren't updated here: the server downloads their updates when it starts.
 
-When the server stops responding, **Force stop** sends SIGINT to every running `ArmaReforgerServer` process, then SIGKILL to the ones still there after 10 seconds. The game may not get to save, so it's only for when Stop doesn't work. If the server was started by the `arma-server` systemd service, which restarts it after a crash, the service may start it again within 10 seconds: `sudo systemctl stop arma-server` keeps it stopped.
+When the server stops responding, **Force stop** sends SIGINT to every process of this server, then SIGKILL to the ones still there after 10 seconds. The game may not get to save, so it's only for when Stop doesn't work. If the server was started by its systemd service (`arma-server`, or `arma-server-<n>` for an added server), which restarts it after a crash, the service may start it again within 10 seconds: `sudo systemctl stop arma-server` keeps it stopped.
+
+### Several servers
+
+Each server added with `install.sh --add-server` gets a number, from 2, and its keys in `config.env`:
+
+```env
+SERVER_2_DIR=/home/arma/server-2
+SERVER_2_CONFIG=/home/arma/server-2/config.json
+SERVER_2_PROFILE_ROOT=/home/arma/.config/ArmaReforger-2
+SERVER_2_LOG_DIR=/home/arma/.config/ArmaReforger-2/logs
+SERVER_2_WORKSHOP_DIR=/home/arma/.config/ArmaReforger-2/addons
+SERVER_2_PROFILE_DIR=/home/arma/.config/ArmaReforger-2/profile
+SERVER_2_MAX_FPS=60
+```
+
+- **Its own folders.** Two servers running as the same user would write their logs, saves and downloaded mods to the same `~/.config/ArmaReforger`. An added server is started with `-profile <SERVER_n_PROFILE_ROOT>`, by its systemd unit and by the panel alike, so they go to their own folder. `LOG_DIR`, `WORKSHOP_DIR` and `PROFILE_DIR` default to its `logs`, `addons` and `profile` folders. It also has its own install, so updating one server doesn't stop the other. The panel leaves out (and logs) a server whose keys are missing or that shares any of these folders with another one.
+- **Its own panel data.** Its mod sets, `config.json` backups and scenario list are in `servers/<n>/` in the panel directory; the first server's stay where they've always been.
+- **Its own ports.** The game, A2S and RCON ports of every server must differ. The config.json editor refuses a port another server of the machine uses.
+- **Its own tab.** The panel shows a tab per server the user can see, with a dot for its state (online, offline, updating). `/` opens the server viewed last. Each server has its own page, `/servers/<n>`, and its own API under `/api/servers/<n>/`.
+- **Its own processes.** The panel tells servers apart by the `-config` argument of their processes. A server process started without `-config` only counts when the panel has a single server.
+
+The panel never creates or removes a server. To remove one, stop and disable its service (`sudo systemctl disable --now arma-server-<n>`), delete its `SERVER_<n>_` lines from `config.env` and restart the panel; its folders are left for you to delete.
 
 ### Users, login systems and capabilities
 
@@ -191,11 +230,13 @@ An entry with a mistake is left out, and `journalctl -u arma-panel` says why. Th
 
 Then copy the client ID and secret into `login-providers.json`; `login-providers.example.json` already has XenForo's endpoints (`index.php?oauth2/authorize`, `index.php?api/oauth2/token` and `index.php?api/me`). A user logging in for the first time is asked by the forum to authorize the panel.
 
-The panel sends the token to `api/me` in an `Authorization: Bearer` header. When the forum runs on Apache with PHP as (Fast)CGI, Apache doesn't pass that header to PHP: uncomment the line `RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]` in XenForo's `.htaccess`. To check, `curl -i -H "Authorization: Bearer test" "https://forum.example.com/index.php?api/me"` must answer HTTP 401 (the token is refused). HTTP 400 with `no_api_key_in_request` means the header doesn't reach XenForo, and logins fail.
+The panel sends the token to `api/me` in an `Authorization: Bearer` header. When the forum runs on Apache with PHP as (Fast)CGI, Apache doesn't pass that header to PHP: uncomment the line `RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]` in XenForo's `.htaccess`. Apache only reads `.htaccess` where its site configuration allows it (`AllowOverride`, `None` by default under `/var/www` on Ubuntu): otherwise add `AllowOverride All` for the forum's folder in its `<VirtualHost>`, or put `CGIPassAuth On` there. To check, `curl -i -H "Authorization: Bearer test" "https://forum.example.com/index.php?api/me"` must answer HTTP 401 (the token is refused). HTTP 400 with `no_api_key_in_request` means the header doesn't reach XenForo, and logins fail.
 
-**Users.** The first time someone logs in, the panel records them in `users.json` (by login system and user ID) with `CAN_READ_SERVER_STATUS` only. Root ticks what each user may do in the Users menu; a change applies to their next request, and a reload shows it. What a user can't see is replaced by a lock, and the actions they can't take are disabled; the server checks every request anyway. Removing a user logs them out at once, but they can log in again and start over with the default capability. Removing a login system from `login-providers.json` logs out its users.
+**Users.** The first time someone logs in, the panel records them in `users.json` (by login system and user ID) with `CAN_READ_SERVER_STATUS` only, on each server. Root ticks what each user may do in the Users menu: the panel-wide capability, then a grid with a row per capability and a column per server, so a user can edit the config of one server and only see the status of another. A server added later gives existing users `CAN_READ_SERVER_STATUS` until root sets theirs. A change applies to the user's next request, and a reload shows it. A user only sees the tabs of the servers whose status they can read. What a user can't see is replaced by a lock, and the actions they can't take are disabled; the server checks every request anyway. Removing a user logs them out at once, but they can log in again and start over with the default capability. Removing a login system from `login-providers.json` logs out its users.
 
-**Capabilities.** Each one comes with the ones it requires: ticking it ticks them. The sensitive ones reveal secrets, delete data or affect everyone.
+**Capabilities.** All are held per server, except `CAN_MANAGE_PANEL_SETTINGS`, which is panel-wide. Each one comes with the ones it requires, on the same server: ticking it ticks them. The sensitive ones reveal secrets, delete data or affect everyone.
+
+In `users.json`, `"capabilities"` holds a user's panel-wide capabilities and `"servers"` those of each server, by number (`{"1": [...], "2": [...]}`). Users recorded before the panel had several servers keep their list for the first server.
 
 | Capability | Allows | Requires |
 |---|---|---|
@@ -212,7 +253,7 @@ The panel sends the token to `api/me` in an `Authorization: Bearer` header. When
 | `CAN_READ_SERVER_CONFIG_PASSWORDS` (sensitive) | See the game and admin passwords | `CAN_READ_SERVER_CONFIG` |
 | `CAN_EDIT_SERVER_CONFIG_PASSWORDS` (sensitive) | Change them | `CAN_EDIT_SERVER_CONFIG`, `CAN_READ_SERVER_CONFIG_PASSWORDS` |
 | `CAN_EDIT_CONFIG_FILE` (sensitive) | The config.json editor: every setting, RCON password included | `CAN_EDIT_SERVER_CONFIG_PASSWORDS`, `CAN_EDIT_MODS` |
-| `CAN_MANAGE_PANEL_SETTINGS` (sensitive) | Panel settings: style, uploaded styles, logo and icons, for everyone | `CAN_READ_SERVER_STATUS` |
+| `CAN_MANAGE_PANEL_SETTINGS` (sensitive, panel-wide) | Panel settings: style, uploaded styles, logo and icons, for everyone | — |
 
 ### Saving changes
 
@@ -229,11 +270,11 @@ The server has the final word when it starts: its console log reports what it re
 
 ### config.json backups
 
-Before each change it makes to the server's `config.json`, from the cards or the editor, the panel copies the current file to `config-backups/` in the panel directory and keeps the 20 most recent copies. To roll back, copy one of them over `config.json`. If `config.json` can't be parsed (e.g. after a manual edit), the panel shows a warning and the cards refuse to save until the file is fixed, in the editor for example.
+Before each change it makes to the server's `config.json`, from the cards or the editor, the panel copies the current file to `config-backups/` in the panel directory (`servers/<n>/config-backups/` for an added server) and keeps the 20 most recent copies. To roll back, copy one of them over `config.json`. If `config.json` can't be parsed (e.g. after a manual edit), the panel shows a warning and the cards refuse to save until the file is fixed, in the editor for example.
 
 ### Mod sets
 
-Mod sets are stored in `modsets/` in the panel directory: one `<id>.json` file per set (`{"name": ..., "mods": [...]}`) and an `active` file holding the id of the set in use. The server itself only reads `game.mods` in `config.json`: choosing a set copies its mods there, and changes to the set in use are written to both. On first start the panel creates a "Default" set from the mods already in `config.json`. If `game.mods` is later edited by hand, the Mods card shows that it no longer matches the set in use.
+Each server has its own mod sets, stored in `modsets/` in the panel directory (`servers/<n>/modsets/` for an added server): one `<id>.json` file per set (`{"name": ..., "mods": [...]}`) and an `active` file holding the id of the set in use. The server itself only reads `game.mods` in `config.json`: choosing a set copies its mods there, and changes to the set in use are written to both. On first start the panel creates a "Default" set from the mods already in `config.json`. If `game.mods` is later edited by hand, the Mods card shows that it no longer matches the set in use.
 
 Export downloads the selected set as a JSON file in the import format. Mods that don't name a version get the version the server has downloaded, read from the addon's `meta` file in `WORKSHOP_DIR`. Mods the server hasn't downloaded yet are exported without a version, and the panel lists them.
 
@@ -254,6 +295,8 @@ sudo systemctl start arma-server      # start server
 sudo systemctl stop arma-server       # stop server
 sudo systemctl status arma-server     # check server status
 sudo journalctl -u arma-server -f     # live server logs
+# Servers added with --add-server: arma-server-2, arma-server-3, ...
+sudo systemctl status arma-server-2
 
 # ── Update ─────────────────────────────────────────────────
 git pull && sudo bash install.sh --update
@@ -311,6 +354,8 @@ The full and panel-only installs ask whether to set up the firewall. Only UFW is
 - allows the panel port (TCP), or 80/tcp and 443/tcp when the panel is served on a domain;
 - sets the default policies to `deny incoming` and `allow outgoing`, and turns UFW on.
 
+`--add-server` offers to allow the new server's game and A2S ports when UFW is on, and prints them otherwise.
+
 Every other incoming port is blocked, so on a machine that runs other services, answer no or add their rules first. Rules already in UFW are kept. RCON listens on `127.0.0.1` only and needs no rule.
 
 If you answer no, the firewall isn't touched and the installer prints the `ufw` commands to run yourself, including the SSH rule and the default policies.
@@ -325,6 +370,7 @@ arma-reforger-panel/
 ├── arma_panel/              # Flask application
 │   ├── __init__.py              # App factory
 │   ├── config.py                # Settings loaded from config.env
+│   ├── servers.py               # The game servers of config.env
 │   ├── i18n.py                  # Translation helpers
 │   ├── translations/            # en.json, fr.json
 │   ├── capabilities.py          # What a user can be allowed to do
