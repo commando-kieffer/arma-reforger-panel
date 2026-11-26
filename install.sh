@@ -7,6 +7,8 @@
 #   sudo bash install.sh              — full install (SteamCMD + server + panel)
 #   sudo bash install.sh --panel-only — install panel only (server already exists)
 #   sudo bash install.sh --update     — update panel files only
+#   sudo bash install.sh --add-server — add another game server to an install
+#                                       made with one of the first two modes
 #
 # The full and panel-only installs can also serve the panel on a custom
 # domain, through nginx with a Let's Encrypt certificate, and set up the UFW
@@ -81,9 +83,187 @@ env_value() {
         | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"*//' -e 's/"*$//' -e "s/^'*//" -e "s/'*\$//"
 }
 
-MODE="full"
-if [[ "$1" == "--panel-only" ]]; then MODE="panel"; fi
-if [[ "$1" == "--update" ]];      then MODE="update"; fi
+valid_count() {
+    [[ $1 =~ ^[1-9][0-9]{0,2}$ ]] && (( $1 <= 128 ))
+}
+
+# A path the systemd units and config.env can hold as is.
+valid_path() {
+    [[ $1 == /* && $1 != *[[:space:]\"\'\\]* ]]
+}
+
+# Ports used by the servers whose config.json files are given, with the
+# server's default ports, on one line.
+config_ports() {
+    python3 - "$@" << 'PYEOF'
+import json, sys
+ports = []
+for path in sys.argv[1:]:
+    try:
+        with open(path) as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        continue
+    ports += [cfg.get("bindPort", 2001), cfg.get("publicPort", 2001)]
+    for key, default in (("a2s", 17777), ("rcon", 19999)):
+        if isinstance(cfg.get(key), dict):
+            ports.append(cfg[key].get("port", default))
+print(*sorted({p for p in ports if isinstance(p, int)}))
+PYEOF
+}
+
+# The first port from $1 up that isn't in USED_PORTS.
+next_free_port() {
+    local port=$1
+    while [[ " $USED_PORTS " == *" $port "* ]]; do
+        port=$((port + 1))
+    done
+    echo "$port"
+}
+
+# Asks for a port, $2 by default, until it's one that isn't in USED_PORTS.
+# The answer is added to USED_PORTS and stored in the variable named $3.
+read_port() {
+    local prompt=$1 default=$2 answer
+    read -p "  ${prompt} [${default}]: " answer
+    answer="${answer:-$default}"
+    while ! valid_ports "$answer" || [[ $answer == *" "* || " $USED_PORTS " == *" $answer "* ]]; do
+        echo -e "  ${RED}Enter one port from 1 to 65535 that no other server uses.${NC}"
+        read -p "  ${prompt} [${default}]: " answer
+        answer="${answer:-$default}"
+    done
+    USED_PORTS="$USED_PORTS $answer"
+    printf -v "$3" '%s' "$answer"
+}
+
+# Server processes started with the panel's Start button belong to the
+# panel's systemd service, which stops them when the panel restarts. Prints
+# one "pid: command line" per process.
+panel_started_servers() {
+    local proc argv0
+    for proc in /proc/[0-9]*; do
+        # A process can exit while it's being read: its files are gone then.
+        argv0=$(tr '\0' '\n' 2>/dev/null < "$proc/cmdline" | head -n 1)
+        [ "$(basename -- "${argv0:-none}")" = "$ARMA_BINARY" ] || continue
+        grep -qs '/arma-panel\.service$' "$proc/cgroup" || continue
+        echo "${proc#/proc/}: $(tr '\0' ' ' 2>/dev/null < "$proc/cmdline")"
+    done
+}
+
+# Lists the servers a panel restart would stop, then asks $1. Returns 0 when
+# there are none or the answer is yes.
+confirm_panel_restart() {
+    local running answer line
+    running=$(panel_started_servers)
+    [ -z "$running" ] && return 0
+    echo -e "  ${YELLOW}Restarting the panel stops these servers, started from the panel:${NC}"
+    while IFS= read -r line; do
+        echo -e "    ${DIM}${line}${NC}"
+    done <<< "$running"
+    echo -e "  ${DIM}Players are disconnected. Servers started with systemctl aren't affected.${NC}"
+    read -p "  $1 [y/N]: " answer
+    [[ "$answer" =~ ^[Yy]$ ]]
+}
+
+# Downloads or updates the dedicated server in $1 with SteamCMD ($STEAMCMD).
+download_server() {
+    mkdir -p "$1"
+    chown -R "$ARMA_USER:$ARMA_USER" "$1"
+    # NOTE: +force_install_dir MUST come before +login, otherwise SteamCMD
+    # fails with "Please use force_install_dir before logon!"
+    sudo -u "$ARMA_USER" "$STEAMCMD" \
+        +force_install_dir "$1" \
+        +login anonymous \
+        +app_update "$ARMA_APP_ID" validate \
+        +quit
+}
+
+# Writes a server's config.json at $1 from the answers to the questions.
+# RCON is how the panel lists the connected players' names and identity IDs,
+# and kicks them ("admin"). It listens on the loopback interface only, so it
+# needs no firewall rule. Hex keeps its password free of spaces, which RCON
+# rejects. The file holds the game, admin and RCON passwords: it's created
+# readable by the Arma user only, and the panel keeps the mode when it saves.
+write_server_config() {
+    mkdir -p "$(dirname "$1")"
+    SERVER_NAME="$SERVER_NAME" GAME_PASSWORD="$GAME_PASSWORD" ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+    python3 - "$1" "$PUBLIC_IP" "$GAME_PORT" "$A2S_PORT" "$RCON_PORT" "$MAX_PLAYERS" << 'PYEOF'
+import json, os, secrets, sys
+path, public_ip, game_port, a2s_port, rcon_port, max_players = sys.argv[1:]
+cfg = {
+    "bindAddress": "0.0.0.0",
+    "bindPort": int(game_port),
+    "publicAddress": public_ip,
+    "publicPort": int(game_port),
+    "a2s": {"address": public_ip, "port": int(a2s_port)},
+    "rcon": {"address": "127.0.0.1", "port": int(rcon_port), "password": secrets.token_hex(16),
+             "permission": "admin"},
+    "game": {
+        "name": os.environ["SERVER_NAME"],
+        "password": os.environ["GAME_PASSWORD"],
+        "passwordAdmin": os.environ["ADMIN_PASSWORD"],
+        "scenarioId": "{ECC61978EDCC2B5A}Missions/23_Campaign.conf",
+        "maxPlayers": int(max_players),
+        "visible": True,
+        "crossPlatform": True,
+        "gameProperties": {
+            "serverMaxViewDistance": 2500,
+            "serverMinGrassDistance": 50,
+            "networkViewDistance": 1000,
+            "disableThirdPerson": False,
+            "fastValidation": True,
+            "battlEye": True,
+        },
+        "mods": [],
+    },
+}
+fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with open(fd, "w", encoding="utf-8") as f:
+    json.dump(cfg, f, indent="\t", ensure_ascii=False)
+    f.write("\n")
+PYEOF
+    chown "$ARMA_USER:$ARMA_USER" "$1"
+    chmod 600 "$1"
+}
+
+# Writes the systemd unit $1 that starts a server at boot and restarts it
+# after a crash: $2 description, $3 server directory, $4 config.json, $5
+# profile folder (-profile), empty for the default one. The arguments are
+# the ones the panel starts the server with (services/process.py).
+write_server_unit() {
+    local profile_arg=""
+    if [ -n "$5" ]; then
+        profile_arg=" -profile $5"
+    fi
+    cat > "/etc/systemd/system/$1.service" << EOF
+[Unit]
+Description=$2
+After=network.target
+
+[Service]
+Type=simple
+User=${ARMA_USER}
+WorkingDirectory=$3
+ExecStart=$3/${ARMA_BINARY} -config $4 -loadSessionSave -maxFPS=${MAX_FPS}${profile_arg}
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+
+case "${1:-}" in
+    "")           MODE="full" ;;
+    --panel-only) MODE="panel" ;;
+    --update)     MODE="update" ;;
+    --add-server) MODE="add-server" ;;
+    *)
+        echo -e "${RED}Unknown option: $1${NC}"
+        echo "Usage: sudo bash install.sh [--panel-only | --update | --add-server]"
+        exit 1
+        ;;
+esac
 
 # ── Header ────────────────────────────────────────────────────────────────────
 echo ""
@@ -96,6 +276,7 @@ echo ""
 if [[ "$MODE" == "full" ]];   then echo -e "  Mode: ${GREEN}Full install${NC} (SteamCMD + Arma server + Panel)"; fi
 if [[ "$MODE" == "panel" ]];  then echo -e "  Mode: ${YELLOW}Panel only${NC} (skip SteamCMD and server download)"; fi
 if [[ "$MODE" == "update" ]]; then echo -e "  Mode: ${CYAN}Update${NC} (panel files only)"; fi
+if [[ "$MODE" == "add-server" ]]; then echo -e "  Mode: ${GREEN}Add a server${NC} (another Arma server, managed by the same panel)"; fi
 echo ""
 
 # ── Root check ────────────────────────────────────────────────────────────────
@@ -112,7 +293,7 @@ if ! grep -qi "ubuntu" /etc/os-release 2>/dev/null; then
 fi
 
 # ── Disk space check ──────────────────────────────────────────────────────────
-if [[ "$MODE" == "full" ]]; then
+if [[ "$MODE" == "full" || "$MODE" == "add-server" ]]; then
     FREE_GB=$(df / | awk 'NR==2 {printf "%d", $4/1024/1024}')
     if [ "$FREE_GB" -lt 20 ]; then
         echo -e "${RED}ERROR: Not enough disk space.${NC}"
@@ -134,6 +315,13 @@ if [[ "$MODE" == "update" ]]; then
     # Read existing user from panel service
     EXISTING_USER=$(grep "^User=" /etc/systemd/system/arma-panel.service 2>/dev/null | cut -d= -f2 || echo "arma")
     PANEL_DIR_EXISTING=$(grep "^WorkingDirectory=" /etc/systemd/system/arma-panel.service 2>/dev/null | cut -d= -f2 || echo "$PANEL_DIR")
+    # The new files only work with the new panel code, so nothing is copied
+    # unless the panel can be restarted now.
+    if ! confirm_panel_restart "Update and restart the panel anyway?"; then
+        echo -e "  Nothing was changed. Stop those servers, or run them with their systemd"
+        echo -e "  service (sudo systemctl start arma-server), then update again."
+        exit 0
+    fi
     cp    "$SCRIPT_DIR/app.py"     "$PANEL_DIR_EXISTING/"
     cp -r "$SCRIPT_DIR/arma_panel" "$PANEL_DIR_EXISTING/"
     cp -r "$SCRIPT_DIR/templates"  "$PANEL_DIR_EXISTING/"
@@ -171,6 +359,213 @@ if [[ "$MODE" == "update" ]]; then
     exit 0
 fi
 
+# ── ADD-SERVER mode ───────────────────────────────────────────────────────────
+# Another dedicated server next to the first one, in its own folders, with its
+# own systemd unit (arma-server-<n>), managed by the same panel. config.env
+# gets its numbered SERVER_<n>_* keys (arma_panel/servers.py).
+if [[ "$MODE" == "add-server" ]]; then
+    PANEL_UNIT="/etc/systemd/system/arma-panel.service"
+    if [ ! -f "$PANEL_UNIT" ]; then
+        echo -e "${RED}ERROR: The panel isn't installed.${NC}"
+        echo -e "  Install the first server and the panel first: sudo bash install.sh"
+        exit 1
+    fi
+    ARMA_USER=$(sed -n 's/^User=//p' "$PANEL_UNIT" | head -n 1)
+    ARMA_USER="${ARMA_USER:-arma}"
+    PANEL_DIR=$(sed -n 's/^WorkingDirectory=//p' "$PANEL_UNIT" | head -n 1)
+    PANEL_DIR="${PANEL_DIR:-/home/$ARMA_USER/panel}"
+    PANEL_ENV="$PANEL_DIR/config.env"
+    ARMA_HOME=$(getent passwd "$ARMA_USER" | cut -d: -f6)
+    ARMA_HOME="${ARMA_HOME:-/home/$ARMA_USER}"
+    if [ ! -f "$PANEL_ENV" ]; then
+        echo -e "${RED}ERROR: ${PANEL_ENV} not found.${NC}"
+        exit 1
+    fi
+
+    # The first server, as the panel sees it.
+    FIRST_DIR=$(env_value SERVER_DIR "$PANEL_ENV")
+    FIRST_DIR="${FIRST_DIR:-/home/arma/server}"
+    FIRST_CONFIG=$(env_value SERVER_CONFIG "$PANEL_ENV")
+    FIRST_CONFIG="${FIRST_CONFIG:-/home/arma/server/config.json}"
+    if [ ! -x "$FIRST_DIR/$ARMA_BINARY" ] || [ ! -f "$FIRST_CONFIG" ]; then
+        echo -e "${RED}ERROR: The first server isn't set up:${NC} the panel expects it in ${FIRST_DIR},"
+        echo -e "  with its config at ${FIRST_CONFIG} (SERVER_DIR and SERVER_CONFIG in ${PANEL_ENV})."
+        echo -e "  Install it first: sudo bash install.sh"
+        exit 1
+    fi
+    STEAMCMD=$(env_value STEAMCMD "$PANEL_ENV")
+    STEAMCMD="${STEAMCMD:-$ARMA_HOME/steamcmd/steamcmd.sh}"
+    if [ ! -x "$STEAMCMD" ]; then
+        echo -e "${RED}ERROR: SteamCMD not found at ${STEAMCMD}${NC} (STEAMCMD in ${PANEL_ENV})."
+        exit 1
+    fi
+
+    # The servers already added, and the number of the new one.
+    NUMBERS=$(sed -n 's/^[[:space:]]*SERVER_\([0-9][0-9]*\)_DIR[[:space:]]*=.*/\1/p' "$PANEL_ENV" | sort -n)
+    CONFIGS=("$FIRST_CONFIG")
+    LAST=1
+    for n in $NUMBERS; do
+        CONFIGS+=("$(env_value "SERVER_${n}_CONFIG" "$PANEL_ENV")")
+        LAST=$n
+    done
+    NUMBER=$((LAST + 1))
+    UNIT="arma-server-${NUMBER}"
+    if [ -e "/etc/systemd/system/${UNIT}.service" ]; then
+        echo -e "${RED}ERROR: /etc/systemd/system/${UNIT}.service already exists, but config.env has no server ${NUMBER}.${NC}"
+        echo -e "  Remove that unit if it's left over from an earlier try, then run this again."
+        exit 1
+    fi
+    USED_PORTS=" $(config_ports "${CONFIGS[@]}") "
+
+    echo -e "${BOLD}━━━ Server ${NUMBER} ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo ""
+    read -p "  Server name [My Arma Reforger Server ${NUMBER}]: " SERVER_NAME
+    SERVER_NAME="${SERVER_NAME:-My Arma Reforger Server ${NUMBER}}"
+    read -p "  Game password (leave empty for public): " GAME_PASSWORD
+    read -p "  Admin password: " ADMIN_PASSWORD
+    while [ -z "$ADMIN_PASSWORD" ] || [[ $ADMIN_PASSWORD == *[[:space:]]* ]]; do
+        echo -e "  ${RED}Admin password cannot be empty or contain spaces.${NC}"
+        read -p "  Admin password: " ADMIN_PASSWORD
+    done
+    read -p "  Max players [32]: " MAX_PLAYERS
+    MAX_PLAYERS="${MAX_PLAYERS:-32}"
+    while ! valid_count "$MAX_PLAYERS"; do
+        echo -e "  ${RED}Enter a number from 1 to 128.${NC}"
+        read -p "  Max players [32]: " MAX_PLAYERS
+        MAX_PLAYERS="${MAX_PLAYERS:-32}"
+    done
+    echo -e "  ${DIM}Ports already used by the other servers: $(xargs <<< "$USED_PORTS")${NC}"
+    read_port "Game port" "$(next_free_port 2001)" GAME_PORT
+    read_port "A2S query port" "$(next_free_port 17777)" A2S_PORT
+    read_port "RCON port (local only)" "$(next_free_port 19999)" RCON_PORT
+    FIRST_IP=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("publicAddress", ""))' \
+        "$FIRST_CONFIG" 2>/dev/null || true)
+    read -p "  Public IP [${FIRST_IP:-auto-detect}]: " PUBLIC_IP
+    PUBLIC_IP="${PUBLIC_IP:-$FIRST_IP}"
+    if [ -z "$PUBLIC_IP" ]; then
+        PUBLIC_IP=$(curl -s ifconfig.me 2>/dev/null || curl -s api.ipify.org 2>/dev/null || echo "YOUR_SERVER_IP")
+        echo -e "  ${DIM}Auto-detected: $PUBLIC_IP${NC}"
+    fi
+    FIRST_FPS=$(env_value MAX_FPS "$PANEL_ENV")
+    read -p "  Max FPS cap [${FIRST_FPS:-60}]: " MAX_FPS
+    MAX_FPS="${MAX_FPS:-${FIRST_FPS:-60}}"
+    while ! [[ $MAX_FPS =~ ^[1-9][0-9]{0,3}$ ]]; do
+        echo -e "  ${RED}Enter a number of frames per second, such as 60.${NC}"
+        read -p "  Max FPS cap [60]: " MAX_FPS
+        MAX_FPS="${MAX_FPS:-60}"
+    done
+    read -p "  Server directory [${ARMA_HOME}/server-${NUMBER}]: " NEW_DIR
+    NEW_DIR="${NEW_DIR:-$ARMA_HOME/server-${NUMBER}}"
+    while ! valid_path "$NEW_DIR" || [ -e "$NEW_DIR/config.json" ]; do
+        echo -e "  ${RED}Enter an absolute path without spaces or quotes, of a folder with no config.json yet.${NC}"
+        read -p "  Server directory [${ARMA_HOME}/server-${NUMBER}]: " NEW_DIR
+        NEW_DIR="${NEW_DIR:-$ARMA_HOME/server-${NUMBER}}"
+    done
+    NEW_DIR="${NEW_DIR%/}"
+    NEW_CONFIG="$NEW_DIR/config.json"
+    # Its own logs, saves and downloaded mods: two servers sharing them would
+    # overwrite each other's.
+    NEW_PROFILE="$ARMA_HOME/.config/ArmaReforger-${NUMBER}"
+
+    UFW_ACTIVE=""
+    USE_UFW=""
+    if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "^Status: active"; then
+        UFW_ACTIVE="yes"
+        echo ""
+        read -p "  UFW is on. Allow ${GAME_PORT}/udp and ${A2S_PORT}/udp for this server? [Y/n]: " INPUT_USE_UFW
+        if ! [[ "$INPUT_USE_UFW" =~ ^[Nn]$ ]]; then
+            USE_UFW="yes"
+        fi
+    fi
+
+    echo ""
+    echo -e "${BOLD}━━━ Summary ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "  Server        : ${CYAN}${NUMBER}${NC} (systemd unit ${CYAN}${UNIT}${NC})"
+    echo -e "  Server name   : ${CYAN}$SERVER_NAME${NC}"
+    echo -e "  Public IP     : ${CYAN}$PUBLIC_IP:$GAME_PORT${NC}"
+    echo -e "  Ports         : ${CYAN}game ${GAME_PORT}, A2S ${A2S_PORT}, RCON ${RCON_PORT}${NC}"
+    echo -e "  Max players   : ${CYAN}$MAX_PLAYERS${NC}"
+    echo -e "  Server dir    : ${CYAN}$NEW_DIR${NC}"
+    echo -e "  Profile dir   : ${CYAN}$NEW_PROFILE${NC} ${DIM}(logs, saves and mods)${NC}"
+    if [ -n "$USE_UFW" ]; then
+        echo -e "  Firewall      : ${CYAN}UFW${NC}, allow ${GAME_PORT}/udp and ${A2S_PORT}/udp"
+    fi
+    echo ""
+    read -p "  Proceed? [Y/n]: " CONFIRM
+    [[ "$CONFIRM" =~ ^[Nn]$ ]] && exit 0
+    echo ""
+
+    echo -e "${YELLOW}[1/4] Downloading Arma Reforger Dedicated Server (~15 GB) to ${NEW_DIR}...${NC}"
+    echo -e "      ${DIM}This may take 10–30 minutes depending on your connection.${NC}"
+    download_server "$NEW_DIR"
+    echo -e "      ${GREEN}✓ Server downloaded.${NC}"
+
+    echo -e "${YELLOW}[2/4] Generating config.json and the ${UNIT} service...${NC}"
+    write_server_config "$NEW_CONFIG"
+    sudo -u "$ARMA_USER" mkdir -p "$NEW_PROFILE"
+    write_server_unit "$UNIT" "Arma Reforger Dedicated Server ${NUMBER}" "$NEW_DIR" "$NEW_CONFIG" "$NEW_PROFILE"
+    systemctl daemon-reload
+    systemctl enable "$UNIT"
+    echo -e "      ${GREEN}✓ Done.${NC}"
+
+    echo -e "${YELLOW}[3/4] Adding server ${NUMBER} to the panel's config.env...${NC}"
+    cat >> "$PANEL_ENV" << EOF
+
+# Server ${NUMBER}, added by install.sh --add-server
+SERVER_${NUMBER}_DIR=${NEW_DIR}
+SERVER_${NUMBER}_CONFIG=${NEW_CONFIG}
+SERVER_${NUMBER}_PROFILE_ROOT=${NEW_PROFILE}
+SERVER_${NUMBER}_LOG_DIR=${NEW_PROFILE}/logs
+SERVER_${NUMBER}_WORKSHOP_DIR=${NEW_PROFILE}/addons
+SERVER_${NUMBER}_PROFILE_DIR=${NEW_PROFILE}/profile
+SERVER_${NUMBER}_MAX_FPS=${MAX_FPS}
+EOF
+    echo -e "      ${GREEN}✓ Done.${NC}"
+    if [ -n "$USE_UFW" ]; then
+        ufw allow "${GAME_PORT}/udp" comment "Reforger game port, server ${NUMBER}" >/dev/null
+        ufw allow "${A2S_PORT}/udp" comment "A2S server-browser query, server ${NUMBER}" >/dev/null
+        echo -e "      ${GREEN}✓ UFW allows ${GAME_PORT}/udp and ${A2S_PORT}/udp.${NC}"
+    fi
+
+    echo -e "${YELLOW}[4/4] Restarting the panel, which reads config.env when it starts...${NC}"
+    PANEL_RESTARTED=""
+    if confirm_panel_restart "Restart the panel now?"; then
+        systemctl restart arma-panel
+        PANEL_RESTARTED="yes"
+        echo -e "      ${GREEN}✓ Panel restarted.${NC}"
+    fi
+
+    echo ""
+    echo -e "${BOLD}${GREEN}╔══════════════════════════════════════════════════╗${NC}"
+    echo -e "${BOLD}${GREEN}║           Server ${NUMBER} added!                         ║${NC}"
+    echo -e "${BOLD}${GREEN}╚══════════════════════════════════════════════════╝${NC}"
+    echo ""
+    echo -e "  ${BOLD}Arma Reforger Server ${NUMBER}:${NC}"
+    echo -e "    Address : ${CYAN}${PUBLIC_IP}:${GAME_PORT}${NC}"
+    echo -e "    Start   : ${YELLOW}sudo systemctl start ${UNIT}${NC} ${DIM}(or from its tab in the panel)${NC}"
+    echo -e "    Status  : ${YELLOW}sudo systemctl status ${UNIT}${NC}"
+    echo ""
+    if [ -z "$PANEL_RESTARTED" ]; then
+        echo -e "  ${YELLOW}The panel shows server ${NUMBER} once restarted:${NC} ${YELLOW}sudo systemctl restart arma-panel${NC}"
+        echo ""
+    fi
+    echo -e "  ${DIM}Panel users get the server status of server ${NUMBER}; the root user grants them more${NC}"
+    echo -e "  ${DIM}in the Users menu.${NC}"
+    echo ""
+    if [ -z "$USE_UFW" ]; then
+        if [ -n "$UFW_ACTIVE" ]; then
+            echo -e "${BOLD}${YELLOW}⚠  Firewall — action required${NC}"
+        else
+            echo -e "${BOLD}${YELLOW}⚠  Firewall${NC}"
+            echo -e "  If a firewall filters incoming connections, open:"
+        fi
+        printf "    ${CYAN}%-28s${NC} ${DIM}# %s${NC}\n" "sudo ufw allow ${GAME_PORT}/udp" "Reforger game port"
+        printf "    ${CYAN}%-28s${NC} ${DIM}# %s${NC}\n" "sudo ufw allow ${A2S_PORT}/udp" "A2S server-browser query"
+        echo ""
+    fi
+    exit 0
+fi
+
 # ── Collect configuration ─────────────────────────────────────────────────────
 echo -e "${BOLD}━━━ Configuration ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 echo ""
@@ -196,8 +591,18 @@ if [[ "$MODE" == "full" ]]; then
     done
     read -p "  Max players [32]: " MAX_PLAYERS
     MAX_PLAYERS="${MAX_PLAYERS:-32}"
+    while ! valid_count "$MAX_PLAYERS"; do
+        echo -e "  ${RED}Enter a number from 1 to 128.${NC}"
+        read -p "  Max players [32]: " MAX_PLAYERS
+        MAX_PLAYERS="${MAX_PLAYERS:-32}"
+    done
     read -p "  Game port [2001]: " GAME_PORT
     GAME_PORT="${GAME_PORT:-2001}"
+    while ! valid_ports "$GAME_PORT" || [[ $GAME_PORT == *" "* ]]; do
+        echo -e "  ${RED}Enter a port from 1 to 65535.${NC}"
+        read -p "  Game port [2001]: " GAME_PORT
+        GAME_PORT="${GAME_PORT:-2001}"
+    done
     read -p "  Public IP (leave empty to auto-detect): " PUBLIC_IP
     if [ -z "$PUBLIC_IP" ]; then
         PUBLIC_IP=$(curl -s ifconfig.me 2>/dev/null || curl -s api.ipify.org 2>/dev/null || echo "YOUR_SERVER_IP")
@@ -384,84 +789,17 @@ if [[ "$MODE" == "full" ]]; then
     # Step 4: Download Arma server
     echo -e "${YELLOW}[4/${TOTAL_STEPS}] Downloading Arma Reforger Dedicated Server (~15 GB)...${NC}"
     echo -e "      ${DIM}This may take 10–30 minutes depending on your connection.${NC}"
-    mkdir -p "$SERVER_DIR"
-    chown -R "$ARMA_USER:$ARMA_USER" "$SERVER_DIR"
-    # NOTE: +force_install_dir MUST come before +login, otherwise SteamCMD
-    # fails with "Please use force_install_dir before logon!"
-    sudo -u "$ARMA_USER" "$STEAM_DIR/steamcmd.sh" \
-        +force_install_dir "$SERVER_DIR" \
-        +login anonymous \
-        +app_update "$ARMA_APP_ID" validate \
-        +quit
+    STEAMCMD="$STEAM_DIR/steamcmd.sh"
+    download_server "$SERVER_DIR"
     echo -e "      ${GREEN}✓ Arma Reforger Server downloaded.${NC}"
 
     # Step 5: config.json
     echo -e "${YELLOW}[5/${TOTAL_STEPS}] Generating server config.json...${NC}"
-    mkdir -p "$(dirname "$SERVER_CONFIG")"
-    # RCON is how the panel lists the connected players' names and identity
-    # IDs. It listens on the loopback interface only, so it needs no firewall
-    # rule, and "monitor" makes it read-only: the password can't kick, ban or
-    # restart. Hex keeps the password free of spaces, which RCON rejects.
-    RCON_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
-    cat > "$SERVER_CONFIG" << EOF
-{
-	"bindAddress": "0.0.0.0",
-	"bindPort": ${GAME_PORT},
-	"publicAddress": "${PUBLIC_IP}",
-	"publicPort": ${GAME_PORT},
-	"a2s": {
-		"address": "${PUBLIC_IP}",
-		"port": ${A2S_PORT}
-	},
-	"rcon": {
-		"address": "127.0.0.1",
-		"port": ${RCON_PORT},
-		"password": "${RCON_PASSWORD}",
-		"permission": "admin"
-	},
-	"game": {
-		"name": "${SERVER_NAME}",
-		"password": "${GAME_PASSWORD}",
-		"passwordAdmin": "${ADMIN_PASSWORD}",
-		"scenarioId": "{ECC61978EDCC2B5A}Missions/23_Campaign.conf",
-		"maxPlayers": ${MAX_PLAYERS},
-		"visible": true,
-		"crossPlatform": true,
-		"gameProperties": {
-			"serverMaxViewDistance": 2500,
-			"serverMinGrassDistance": 50,
-			"networkViewDistance": 1000,
-			"disableThirdPerson": false,
-			"fastValidation": true,
-			"battlEye": true
-		},
-		"mods": []
-	}
-}
-EOF
-    chown "$ARMA_USER:$ARMA_USER" "$SERVER_CONFIG"
-    # It holds the game, admin and RCON passwords. The server and the panel
-    # both run as the Arma user, and the panel keeps the mode when it saves.
-    chmod 600 "$SERVER_CONFIG"
+    write_server_config "$SERVER_CONFIG"
     echo -e "      ${GREEN}✓ config.json generated.${NC}"
 
     # Arma server systemd service
-    cat > /etc/systemd/system/arma-server.service << EOF
-[Unit]
-Description=Arma Reforger Dedicated Server
-After=network.target
-
-[Service]
-Type=simple
-User=${ARMA_USER}
-WorkingDirectory=${SERVER_DIR}
-ExecStart=${SERVER_DIR}/${ARMA_BINARY} -config ${SERVER_CONFIG} -loadSessionSave -maxFPS=${MAX_FPS}
-Restart=on-failure
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-EOF
+    write_server_unit arma-server "Arma Reforger Dedicated Server" "$SERVER_DIR" "$SERVER_CONFIG" ""
     systemctl daemon-reload
     systemctl enable arma-server
     echo -e "      ${GREEN}✓ Arma server service created.${NC}"
@@ -516,6 +854,8 @@ else
     PANEL_BEHIND_PROXY="false"
 fi
 
+# The servers added with --add-server stay in the new config.env.
+ADDED_SERVERS=$(grep -E '^[[:space:]]*SERVER_[0-9]+_[A-Z_]+[[:space:]]*=' "$PANEL_DIR/config.env" 2>/dev/null || true)
 cat > "$PANEL_DIR/config.env" << EOF
 # bcrypt-hashed admin password. Generated at install time.
 PANEL_PASSWORD_HASH=${PANEL_PASSWORD_HASH}
@@ -530,6 +870,9 @@ PROFILE_DIR=${PROFILE_DIR}
 MAX_FPS=${MAX_FPS}
 STEAMCMD=${STEAM_DIR}/steamcmd.sh
 EOF
+if [ -n "$ADDED_SERVERS" ]; then
+    printf '\n# Servers added by install.sh --add-server\n%s\n' "$ADDED_SERVERS" >> "$PANEL_DIR/config.env"
+fi
 chmod 600 "$PANEL_DIR/config.env"
 chown -R "$ARMA_USER:$ARMA_USER" "$PANEL_DIR"
 
@@ -687,6 +1030,9 @@ echo -e "    Logs     : ${YELLOW}sudo journalctl -u arma-panel -f${NC}"
 echo ""
 echo -e "  ${BOLD}Update panel in the future:${NC}"
 echo -e "    ${YELLOW}git pull && sudo bash install.sh --update${NC}"
+echo ""
+echo -e "  ${BOLD}Add another server, managed by the same panel:${NC}"
+echo -e "    ${YELLOW}sudo bash install.sh --add-server${NC}"
 echo ""
 
 if [ -n "$USE_UFW" ]; then
