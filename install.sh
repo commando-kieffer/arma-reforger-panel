@@ -278,6 +278,32 @@ write_added_units() {
     done
 }
 
+# Lets the panel's user start and stop the servers' systemd units, and run
+# nothing else as root: a server started through its unit gets the unit's
+# settings, and outlives a panel restart. The commands are the ones of
+# arma_panel/services/process.py, for the first server and the ones added to
+# the config.env $1.
+write_panel_sudoers() {
+    local file=/etc/sudoers.d/arma-panel tmp unit
+    local -a units=(arma-server.service)
+    for n in $(added_servers "$1"); do
+        units+=("arma-server-${n}.service")
+    done
+    tmp=$(mktemp)
+    {
+        echo "# Written by install.sh: the Arma panel may start and stop the game servers."
+        for unit in "${units[@]}"; do
+            echo "${ARMA_USER} ALL=(root) NOPASSWD: /usr/bin/systemctl start ${unit}, /usr/bin/systemctl stop --no-block ${unit}"
+        done
+    } > "$tmp"
+    if visudo -cqf "$tmp"; then
+        install -m 0440 -o root -g root "$tmp" "$file"
+    else
+        echo -e "      ${RED}The sudoers rule didn't pass visudo's check; the panel starts servers without their service.${NC}"
+    fi
+    rm -f "$tmp"
+}
+
 # Whether a server process runs from the folder $1.
 servers_running_from() {
     local proc argv0
@@ -412,6 +438,7 @@ if [[ "$MODE" == "update" ]]; then
     done
     sed -i -E '/^[[:space:]]*SERVER_[0-9]+_DIR[[:space:]]*=/d' "$PANEL_ENV"
     write_added_units "$PANEL_ENV" "$FIRST_DIR"
+    write_panel_sudoers "$PANEL_ENV"
     systemctl daemon-reload
     systemctl restart arma-panel
     echo -e "${GREEN}✓ Panel updated and restarted.${NC}"
@@ -601,6 +628,7 @@ SERVER_${NUMBER}_WORKSHOP_DIR=${NEW_PROFILE}/addons
 SERVER_${NUMBER}_PROFILE_DIR=${NEW_PROFILE}/profile
 SERVER_${NUMBER}_MAX_FPS=${MAX_FPS}
 EOF
+    write_panel_sudoers "$PANEL_ENV"
     echo -e "      ${GREEN}✓ Done.${NC}"
     if [ -n "$USE_UFW" ]; then
         ufw allow "${GAME_PORT}/udp" comment "Reforger game port, server ${NUMBER}" >/dev/null
@@ -961,6 +989,7 @@ chown -R "$ARMA_USER:$ARMA_USER" "$PANEL_DIR"
 if [ -n "$ADDED_SERVERS" ]; then
     write_added_units "$PANEL_DIR/config.env" "$SERVER_DIR"
 fi
+write_panel_sudoers "$PANEL_DIR/config.env"
 
 cat > /etc/systemd/system/arma-panel.service << EOF
 [Unit]

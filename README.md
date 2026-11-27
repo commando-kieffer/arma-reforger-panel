@@ -97,7 +97,7 @@ This copies updated panel files and restarts the service. Your `config.env`, `lo
 
 Servers added with an earlier `--add-server` had their own copy of the game. The update makes them run from the first server's install from their next start, and offers to delete that copy (keeping their `config.json`) once no server runs from it.
 
-A server started with the panel's Start button belongs to the panel's systemd service, so restarting the panel stops it. When such a server is running, the update lists it and asks before changing anything; servers started with `systemctl start arma-server` aren't affected.
+The panel starts and stops each server through its systemd service (`arma-server`, `arma-server-<n>`), so restarting the panel leaves the servers running. `install.sh` lets the panel's user run exactly those commands as root, and nothing else, in `/etc/sudoers.d/arma-panel`. A server without a service (on a panel-only install), or started by a panel older than that, belongs to the panel's own service instead, and a panel restart stops it: when one is running, the update lists it and asks before changing anything.
 
 ---
 
@@ -178,7 +178,7 @@ The server icon in the header opens the **Server maintenance** menu of the serve
 
 **Update the server** runs SteamCMD as the installer does (`+force_install_dir <SERVER_DIR> +login anonymous +app_update 1874900 +quit`), with its output shown live. Every server runs from this install, so they all have to be stopped first, none can be started until the update has ended, and starting it needs `CAN_MAINTAIN_SERVER` on every server. The update counts as done only when SteamCMD prints its success line for the app (`Success! App '1874900' fully installed.` or `... already up to date.`); the installed build before and after is read from `steamapps/appmanifest_1874900.acf` in the server directory. **Verify every installed file** adds `validate`, which also downloads again any damaged file but takes longer. SteamCMD is looked for at `STEAMCMD` in `config.env` (default `/home/arma/steamcmd/steamcmd.sh`, where the installer puts it). An update still running after 2 hours is stopped. Mods aren't updated here: the server downloads their updates when it starts.
 
-When the server stops responding, **Force stop** sends SIGINT to every process of this server, then SIGKILL to the ones still there after 10 seconds. The game may not get to save, so it's only for when Stop doesn't work. If the server was started by its systemd service (`arma-server`, or `arma-server-<n>` for an added server), which restarts it after a crash, the service may start it again within 10 seconds: `sudo systemctl stop arma-server` keeps it stopped.
+When the server stops responding, **Force stop** sends SIGINT to every process of this server, then SIGKILL to the ones still there after 10 seconds. The game may not get to save, so it's only for when Stop doesn't work. When the server's systemd service runs it, the service is stopped first, so that it doesn't start the server again.
 
 ### Several servers
 

@@ -539,6 +539,9 @@
       "one": ". Le processus {pids} a ignoré SIGINT et a été tué",
       "other": ". Les processus {pids} ont ignoré SIGINT et ont été tués"
     },
+    "service_not_allowed": "Le panel n'a pas le droit de démarrer ou d'arrêter le service {unit} : lancez sudo bash install.sh --update",
+    "service_failed": "Échec de systemctl pour {unit} : {error}",
+    "still_running_after_stop": "Le serveur tournait encore {seconds} secondes après la demande d'arrêt",
     "force_stop_systemd": ". Il avait été lancé par le service {unit}, qui peut le relancer dans les 10 secondes. Pour qu'il reste arrêté, lancez : sudo systemctl stop {unit}",
     "force_stop_remaining": {
       "one": "Le processus {pids} tourne encore après SIGKILL",

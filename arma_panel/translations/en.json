@@ -540,6 +540,9 @@
       "other": ". Processes {pids} ignored SIGINT and were killed"
     },
     "force_stop_systemd": ". It was started by the {unit} service, which may start it again within 10 seconds. To keep it stopped, run: sudo systemctl stop {unit}",
+    "service_not_allowed": "The panel isn't allowed to start or stop the {unit} service: run sudo bash install.sh --update",
+    "service_failed": "systemctl failed for {unit}: {error}",
+    "still_running_after_stop": "The server was still running {seconds} seconds after being asked to stop",
     "force_stop_remaining": {
       "one": "Process {pids} is still running after SIGKILL",
       "other": "Processes {pids} are still running after SIGKILL"

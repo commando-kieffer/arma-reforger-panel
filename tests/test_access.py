@@ -11,7 +11,7 @@ from arma_panel import capabilities, create_app
 from arma_panel.routes import monitoring
 from arma_panel.routes import server_config as config_route
 from arma_panel.security import PUBLIC
-from arma_panel.services import users
+from arma_panel.services import process, users
 from support import make_server, temp_dir, use_servers
 
 CSRF = "token"
@@ -33,6 +33,10 @@ class AccessTestCase(unittest.TestCase):
     def setUp(self):
         self.root = temp_dir(self)
         self.server = use_servers(self, make_server(self.root), make_server(self.root, "2"))
+        # Calling every route mustn't start or stop a real server's unit.
+        patcher = mock.patch.object(process, "SYSTEMCTL", os.path.join(self.root, "no-systemctl"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.app = create_app()
         self.client = self.app.test_client()
         self.user = None

@@ -1,5 +1,7 @@
+import contextlib
 import os
 import signal
+import subprocess
 import unittest
 from unittest import mock
 
@@ -171,11 +173,105 @@ class ForceStopTest(ProcTestCase):
         result = process.force_stop(self.first)
         self.assertEqual((result["denied"], result["remaining"]), ([120], [120]))
 
-    def test_systemd_unit_of_the_server_is_detected(self):
+    def test_the_unit_running_the_server_is_stopped_first(self):
         self.proc.add(120, self.run_of(self.second), cgroup="0::/system.slice/arma-server-2.service\n")
-        self.assertTrue(process.force_stop(self.second)["systemd"])
+        with mock.patch.object(process, "_systemctl") as systemctl:
+            self.assertFalse(process.force_stop(self.second)["systemd"])
+        systemctl.assert_called_once_with(self.second, "stop", "--no-block")
+        self.assertEqual(self.proc.signals, [(120, signal.SIGINT)])
+
+    def test_a_unit_the_panel_cant_stop_is_reported(self):
+        # It may start the server again.
+        self.proc.add(120, self.run_of(self.second), cgroup="0::/system.slice/arma-server-2.service\n")
+        with mock.patch.object(process, "_systemctl", side_effect=process.ServiceError("no")):
+            self.assertTrue(process.force_stop(self.second)["systemd"])
+
+    def test_the_unit_of_another_server_isnt_touched(self):
         self.proc.add(121, self.run_of(self.second), cgroup="0::/system.slice/arma-server.service\n")
-        self.assertFalse(process.force_stop(self.second)["systemd"])
+        with mock.patch.object(process, "_systemctl") as systemctl:
+            self.assertFalse(process.force_stop(self.second)["systemd"])
+        systemctl.assert_not_called()
+
+
+class ServiceTest(ProcTestCase):
+    """Starting and stopping through the systemd unit, with sudo and
+    systemctl faked."""
+
+    UNIT_CGROUP = "0::/system.slice/arma-server-2.service\n"
+
+    def setUp(self):
+        super().setUp()
+        use_servers(self, self.first, self.second)
+        self.commands = []
+        self.loaded = True
+        self.sudo_error = ""
+        self.popen = self.patch(process.subprocess, "Popen")
+        self.patch(process.subprocess, "run", self.systemctl)
+        self.patch(process, "STOP_WAIT", 0.2)
+        self.patch(process.time, "sleep", lambda seconds: None)
+
+    def patch(self, target, name, value=mock.DEFAULT):
+        patcher = mock.patch.object(target, name, value)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+    def systemctl(self, args, **kwargs):
+        self.commands.append(args[3:] if args[0] == "sudo" else args[1:])
+        if args[0] == process.SYSTEMCTL:
+            return subprocess.CompletedProcess(args, 0, "loaded\n" if self.loaded else "not-found\n", "")
+        if self.sudo_error:
+            return subprocess.CompletedProcess(args, 1, "", self.sudo_error)
+        if args[3] == "stop":
+            # systemd stops what the unit runs.
+            for pid in process.find_server_pids(self.second):
+                if process._in_systemd_unit(pid, self.second.systemd_unit) and pid not in self.proc.immortal:
+                    self.proc.end(pid)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    def test_start_through_the_unit(self):
+        process.start_server(self.second)
+        self.assertEqual(self.commands[-1], ["start", "arma-server-2.service"])
+        self.popen.assert_not_called()
+
+    def test_start_without_a_unit_launches_the_server(self):
+        self.loaded = False
+        process.start_server(self.second)
+        self.assertEqual(self.popen.call_args.kwargs["cwd"], self.second.server_dir)
+        self.assertIn(self.second.profile_root, self.popen.call_args.args[0])
+
+    def test_without_the_sudo_rule(self):
+        self.sudo_error = "sudo: a password is required"
+        with self.assertRaises(process.ServiceError) as refused:
+            process.start_server(self.second)
+        self.assertIn("install.sh --update", str(refused.exception))
+
+    def test_stop_through_the_unit_and_sigterm_for_a_server_started_by_hand(self):
+        self.proc.add(130, self.run_of(self.second), cgroup=self.UNIT_CGROUP)
+        self.proc.add(131, self.run_of(self.second))
+        process.stop_server(self.second)
+        self.assertEqual(self.commands, [["stop", "--no-block", "arma-server-2.service"]])
+        self.assertEqual(self.proc.signals, [(131, signal.SIGTERM)])
+
+    def test_restart_waits_for_the_server_to_quit(self):
+        self.proc.add(130, self.run_of(self.second), cgroup=self.UNIT_CGROUP)
+        guarded = []
+
+        @contextlib.contextmanager
+        def guard():
+            guarded.append(self.commands[-1])
+            yield
+
+        process.restart_server(self.second, guard)
+        self.assertEqual(self.commands[0], ["stop", "--no-block", "arma-server-2.service"])
+        self.assertEqual(self.commands[-1], ["start", "arma-server-2.service"])
+        self.assertEqual(guarded, [["stop", "--no-block", "arma-server-2.service"]])
+
+    def test_restart_gives_up_when_the_server_doesnt_quit(self):
+        self.proc.add(130, self.run_of(self.second), cgroup=self.UNIT_CGROUP)
+        self.proc.immortal.add(130)
+        with self.assertRaises(process.ServiceError):
+            process.restart_server(self.second)
+        self.assertNotIn(["start", "arma-server-2.service"], self.commands)
 
 
 if __name__ == "__main__":

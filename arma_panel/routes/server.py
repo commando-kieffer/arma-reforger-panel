@@ -1,8 +1,6 @@
 """Start, stop, restart and force stop a dedicated server, and update the
 install every server runs from with SteamCMD."""
 
-import time
-
 from flask import Blueprint, jsonify, request
 
 from .. import config
@@ -11,7 +9,8 @@ from ..i18n import t, tn
 from ..log import logger
 from ..security import csrf_protected, current_user, requires
 from ..services import server_update
-from ..services.process import force_stop, get_server_pid, is_running, start_server, stop_server
+from ..services.process import (ServiceError, force_stop, get_server_pid, is_running, restart_server,
+                                start_server, stop_server)
 from ..services.server_config import ChangeRejected
 from .pages import server_label
 
@@ -24,45 +23,44 @@ bp = Blueprint("server", __name__, url_prefix="/api/servers/<server:server>")
 def start(server):
     if get_server_pid(server):
         return jsonify({"ok": False, "error": t("api.server_running")})
-    return _start(server)
+    return _answer(lambda: _start(server))
 
 
 @bp.post("/stop")
 @requires(CONTROL_SERVER)
 @csrf_protected
 def stop(server):
-    pid = get_server_pid(server)
-    if not pid:
+    if not get_server_pid(server):
         return jsonify({"ok": False, "error": t("api.server_not_running")})
     try:
-        stop_server(pid)
+        stop_server(server)
         return jsonify({"ok": True})
-    except Exception as e:
+    except ServiceError as e:
         return jsonify({"ok": False, "error": str(e)})
+    except OSError as e:
+        return jsonify({"ok": False, "error": t("api.stop_failed", error=e)})
 
 
 @bp.post("/restart")
 @requires(CONTROL_SERVER)
 @csrf_protected
 def restart(server):
-    pid = get_server_pid(server)
-    if pid:
-        try:
-            stop_server(pid)
-            time.sleep(3)
-        except Exception as e:
-            return jsonify({"ok": False, "error": t("api.stop_failed", error=e)})
-    return _start(server)
+    # The wait for the server to quit happens outside the update lock, which
+    # the status polls of every page take.
+    return _answer(lambda: restart_server(server, server_update.no_update_running))
 
 
 def _start(server):
     """Start the server, unless SteamCMD is replacing its files."""
+    with server_update.no_update_running():
+        start_server(server)
+
+
+def _answer(action):
+    """Run `action`; answer with its error message if it fails."""
     try:
-        with server_update.no_update_running():
-            start_server(server)
+        action()
         return jsonify({"ok": True})
-    except ChangeRejected as e:
-        return jsonify({"ok": False, "error": str(e)})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)})
 
