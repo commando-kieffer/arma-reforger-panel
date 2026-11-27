@@ -109,7 +109,7 @@ With the first server and the panel installed (option A or B):
 sudo bash install.sh --add-server
 ```
 
-The installer asks for the new server's name, passwords, max players, ports (the next free ones are suggested, and the ones the other servers use are refused), public IP and FPS cap. Nothing is downloaded: the new server runs from the first server's install. The installer writes its `config.json` in `/home/arma/server-<n>` and an `arma-server-<n>` systemd service, adds it to `config.env` and restarts the panel, which shows it in a tab of its own. If UFW is on, it offers to allow the new game and A2S ports. Run it again for a third server. See [Several servers](#several-servers).
+The installer asks for the new server's name, passwords, max players, ports (the next free ones are suggested, and the ones the other servers use are refused), public IP and FPS cap. Nothing is downloaded: the new server runs from the first server's install. The first server keeps priority over it (see [Several servers](#several-servers)), and on a machine with a single CPU core, where it can't keep a core of its own, the installer refuses to add a server. The installer writes its `config.json` in `/home/arma/server-<n>` and an `arma-server-<n>` systemd service, adds it to `config.env` and restarts the panel, which shows it in a tab of its own. If UFW is on, it offers to allow the new game and A2S ports. Run it again for a third server. See [Several servers](#several-servers).
 
 ---
 
@@ -196,6 +196,12 @@ SERVER_2_MAX_FPS=60
 - **The same install.** Every server runs from `SERVER_DIR`, with its own `config.json`. A game update is for all of them at once (see the Server menu above).
 - **Its own folders.** Two servers running as the same user would write their logs, saves and downloaded mods to the same `~/.config/ArmaReforger`. An added server is started with `-profile <SERVER_n_PROFILE_ROOT>`, by its systemd unit and by the panel alike, so they go to their own folder. `LOG_DIR`, `WORKSHOP_DIR` and `PROFILE_DIR` default to its `logs`, `addons` and `profile` folders. The panel leaves out (and logs) a server whose keys are missing or that shares its `config.json` or any of these folders with another one.
 - **Its own panel data.** Its mod sets, `config.json` backups and scenario list are in `servers/<n>/` in the panel directory; the first server's stay where they've always been.
+- **Priority to the first server.** `install.sh` writes a drop-in, `priority.conf`, next to each server's systemd service, which applies from the server's next start:
+  - When the CPU is short, the first server gets ten times the share of an added one (`CPUWeight`).
+  - The added servers never run on one CPU core, kept for the first server (`AllowedCPUs`). It's the fastest core, as the kernel rates them: by AMD's preferred-core ranking, the firmware's performance rating (CPPC), then the top frequency, the first one that tells cores apart. When they're all equal, as on most VPS, it's a core other than CPU 0, which handles more of the kernel's own work. Its hyperthreads are kept with it. The first server isn't pinned to it: Linux decides where its threads run, and it can use every core.
+  - When memory runs out, the kernel kills an added server first (`OOMScoreAdjust`).
+
+  To keep another core, set `RESERVED_CPU` in `config.env` to one of its CPU numbers (`auto` for the fastest), and run `sudo bash install.sh --update`, which also picks the core again after a change of CPU or VPS size.
 - **Its own ports.** The game, A2S and RCON ports of every server must differ. The config.json editor refuses a port another server of the machine uses.
 - **Its own tab.** The panel shows a tab per server the user can see, with a dot for its state (online, offline, updating). `/` opens the server viewed last. Each server has its own page, `/servers/<n>`, and its own API under `/api/servers/<n>/`.
 - **Its own processes.** The panel tells servers apart by the `-config` argument of their processes. A server process started without `-config` only counts when the panel has a single server.
@@ -397,6 +403,7 @@ arma-reforger-panel/
 ├── config.env.example       # Config template
 ├── login-providers.example.json  # Login system template (OAuth2, XenForo)
 ├── install.sh               # All-in-one installer
+├── tools/cpu_layout.py      # Picks the CPU core kept for the first server (install.sh)
 └── README.md
 ```
 

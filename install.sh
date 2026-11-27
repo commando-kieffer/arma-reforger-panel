@@ -304,6 +304,79 @@ write_panel_sudoers() {
     rm -f "$tmp"
 }
 
+# The CPU core kept for the first server, for the config.env $1: the fastest
+# one, or the core of RESERVED_CPU when it's a CPU number
+# (tools/cpu_layout.py). Sets CPU_KEPT, CPU_LEFT (the CPUs of the added
+# servers) and CPU_SOURCE, or CPU_ERROR when no core can be kept, and
+# returns the script's status then: 3 for a machine with a single core, 2
+# for a RESERVED_CPU that isn't one of its CPUs.
+cpu_layout() {
+    local wanted output status=0
+    local -a args=()
+    wanted=$(env_value RESERVED_CPU "$1")
+    if [ -n "$wanted" ] && [ "$wanted" != "auto" ]; then
+        args=("$wanted")
+    fi
+    CPU_KEPT="" CPU_LEFT="" CPU_SOURCE="" CPU_ERROR=""
+    output=$(python3 "$SCRIPT_DIR/tools/cpu_layout.py" "${args[@]}" 2>&1) || status=$?
+    if [ "$status" -eq 0 ]; then
+        read -r CPU_KEPT CPU_LEFT CPU_SOURCE <<< "$output"
+    else
+        CPU_ERROR="$output"
+    fi
+    return "$status"
+}
+
+cpu_source_text() {
+    case "$1" in
+        prefcore)     echo "the fastest, by AMD's preferred-core ranking" ;;
+        highest_perf) echo "the fastest, by the firmware's rating" ;;
+        max_freq)     echo "the fastest, by top frequency" ;;
+        given)        echo "RESERVED_CPU in config.env" ;;
+        *)            echo "all cores are equal" ;;
+    esac
+}
+
+# Writes the drop-in /etc/systemd/system/$1.service.d/priority.conf, with the
+# [Service] settings given after $1.
+write_dropin() {
+    local unit=$1
+    shift
+    mkdir -p "/etc/systemd/system/${unit}.service.d"
+    {
+        echo "# Written by install.sh: CPU and memory priority of the servers (README: Several servers)."
+        echo "[Service]"
+        printf '%s\n' "$@"
+    } > "/etc/systemd/system/${unit}.service.d/priority.conf"
+}
+
+# Priority of the first server over the ones added to the config.env $1, in
+# drop-ins next to their systemd units, which apply from a server's next
+# start. When the CPU is short, the first server gets ten times the share of
+# an added one, which never runs on its core (cpu_layout). When memory runs
+# out, the kernel kills an added server first.
+write_priority() {
+    local n numbers
+    numbers=$(added_servers "$1")
+    if systemctl cat arma-server.service >/dev/null 2>&1; then
+        write_dropin arma-server "CPUWeight=1000"
+    fi
+    [ -n "$numbers" ] || return 0
+    cpu_layout "$1" || true
+    for n in $numbers; do
+        if [ -n "$CPU_KEPT" ]; then
+            write_dropin "arma-server-${n}" "CPUWeight=100" "OOMScoreAdjust=500" "AllowedCPUs=${CPU_LEFT}"
+        else
+            write_dropin "arma-server-${n}" "CPUWeight=100" "OOMScoreAdjust=500"
+        fi
+    done
+    if [ -n "$CPU_KEPT" ]; then
+        echo -e "      ${GREEN}✓ CPU ${CPU_KEPT} kept for the first server ($(cpu_source_text "$CPU_SOURCE")); the added servers run on ${CPU_LEFT} from their next start.${NC}"
+    else
+        echo -e "      ${YELLOW}No CPU core kept for the first server: ${CPU_ERROR}${NC}"
+    fi
+}
+
 # Whether a server process runs from the folder $1.
 servers_running_from() {
     local proc argv0
@@ -439,6 +512,7 @@ if [[ "$MODE" == "update" ]]; then
     sed -i -E '/^[[:space:]]*SERVER_[0-9]+_DIR[[:space:]]*=/d' "$PANEL_ENV"
     write_added_units "$PANEL_ENV" "$FIRST_DIR"
     write_panel_sudoers "$PANEL_ENV"
+    write_priority "$PANEL_ENV"
     systemctl daemon-reload
     systemctl restart arma-panel
     echo -e "${GREEN}✓ Panel updated and restarted.${NC}"
@@ -527,6 +601,14 @@ if [[ "$MODE" == "add-server" ]]; then
         exit 1
     fi
     USED_PORTS=" $(config_ports "${CONFIGS[@]}") "
+    # The first server keeps a CPU core the added ones never run on.
+    if ! cpu_layout "$PANEL_ENV"; then
+        echo -e "${RED}ERROR: ${CPU_ERROR}${NC}"
+        if [ -n "$(env_value RESERVED_CPU "$PANEL_ENV")" ]; then
+            echo -e "  Set RESERVED_CPU in ${PANEL_ENV} to auto, or to one of its CPU numbers."
+        fi
+        exit 1
+    fi
 
     echo -e "${BOLD}━━━ Server ${NUMBER} ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo ""
@@ -599,6 +681,7 @@ if [[ "$MODE" == "add-server" ]]; then
     echo -e "  Config        : ${CYAN}$NEW_CONFIG${NC}"
     echo -e "  Runs from     : ${CYAN}$FIRST_DIR${NC} ${DIM}(the first server's install)${NC}"
     echo -e "  Profile dir   : ${CYAN}$NEW_PROFILE${NC} ${DIM}(logs, saves and mods)${NC}"
+    echo -e "  CPUs          : ${CYAN}${CPU_LEFT}${NC} ${DIM}(CPU ${CPU_KEPT} kept for the first server: $(cpu_source_text "$CPU_SOURCE"))${NC}"
     if [ -n "$USE_UFW" ]; then
         echo -e "  Firewall      : ${CYAN}UFW${NC}, allow ${GAME_PORT}/udp and ${A2S_PORT}/udp"
     fi
@@ -613,11 +696,13 @@ if [[ "$MODE" == "add-server" ]]; then
     write_server_config "$NEW_CONFIG"
     write_server_unit "$UNIT" "Arma Reforger Dedicated Server ${NUMBER}" "$FIRST_DIR" "$NEW_CONFIG" "$NEW_PROFILE" \
         "$MAX_FPS"
-    systemctl daemon-reload
-    systemctl enable "$UNIT"
     echo -e "      ${GREEN}✓ Done.${NC}"
 
     echo -e "${YELLOW}[2/3] Adding server ${NUMBER} to the panel's config.env...${NC}"
+    if ! grep -q '^[[:space:]]*RESERVED_CPU[[:space:]]*=' "$PANEL_ENV"; then
+        printf '\n# CPU core only the first server runs on: auto for the fastest, or a CPU number.\nRESERVED_CPU=auto\n' \
+            >> "$PANEL_ENV"
+    fi
     cat >> "$PANEL_ENV" << EOF
 
 # Server ${NUMBER}, added by install.sh --add-server
@@ -629,6 +714,9 @@ SERVER_${NUMBER}_PROFILE_DIR=${NEW_PROFILE}/profile
 SERVER_${NUMBER}_MAX_FPS=${MAX_FPS}
 EOF
     write_panel_sudoers "$PANEL_ENV"
+    write_priority "$PANEL_ENV"
+    systemctl daemon-reload
+    systemctl enable "$UNIT"
     echo -e "      ${GREEN}✓ Done.${NC}"
     if [ -n "$USE_UFW" ]; then
         ufw allow "${GAME_PORT}/udp" comment "Reforger game port, server ${NUMBER}" >/dev/null
@@ -967,6 +1055,7 @@ fi
 # install folder of their own they had before they shared this one.
 ADDED_SERVERS=$(grep -E '^[[:space:]]*SERVER_[0-9]+_[A-Z_]+[[:space:]]*=' "$PANEL_DIR/config.env" 2>/dev/null \
     | grep -vE '^[[:space:]]*SERVER_[0-9]+_DIR[[:space:]]*=' || true)
+RESERVED_CPU=$(env_value RESERVED_CPU "$PANEL_DIR/config.env")
 cat > "$PANEL_DIR/config.env" << EOF
 # bcrypt-hashed admin password. Generated at install time.
 PANEL_PASSWORD_HASH=${PANEL_PASSWORD_HASH}
@@ -980,6 +1069,8 @@ WORKSHOP_DIR=${WORKSHOP_DIR}
 PROFILE_DIR=${PROFILE_DIR}
 MAX_FPS=${MAX_FPS}
 STEAMCMD=${STEAM_DIR}/steamcmd.sh
+# CPU core only the first server runs on: auto for the fastest, or a CPU number.
+RESERVED_CPU=${RESERVED_CPU:-auto}
 EOF
 if [ -n "$ADDED_SERVERS" ]; then
     printf '\n# Servers added by install.sh --add-server\n%s\n' "$ADDED_SERVERS" >> "$PANEL_DIR/config.env"
@@ -990,6 +1081,7 @@ if [ -n "$ADDED_SERVERS" ]; then
     write_added_units "$PANEL_DIR/config.env" "$SERVER_DIR"
 fi
 write_panel_sudoers "$PANEL_DIR/config.env"
+write_priority "$PANEL_DIR/config.env"
 
 cat > /etc/systemd/system/arma-panel.service << EOF
 [Unit]
