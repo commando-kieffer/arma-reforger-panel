@@ -31,7 +31,7 @@ def status(server):
     uptime_sec = get_process_uptime(pid) if pid else 0
     status = {
         "running":        pid is not None,
-        "updating":       server_update.is_running(server),
+        "updating":       server_update.is_running(),
         "pid":            pid,
         "map":            get_map_name(server, cfg) or t("status.unknown_mission"),
         "uptime":         format_uptime(uptime_sec) if pid else "—",

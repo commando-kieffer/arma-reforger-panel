@@ -8,7 +8,8 @@
 #   sudo bash install.sh --panel-only — install panel only (server already exists)
 #   sudo bash install.sh --update     — update panel files only
 #   sudo bash install.sh --add-server — add another game server to an install
-#                                       made with one of the first two modes
+#                                       made with one of the first two modes,
+#                                       running from the same server files
 #
 # The full and panel-only installs can also serve the panel on a custom
 # domain, through nginx with a Let's Encrypt certificate, and set up the UFW
@@ -228,8 +229,9 @@ PYEOF
 
 # Writes the systemd unit $1 that starts a server at boot and restarts it
 # after a crash: $2 description, $3 server directory, $4 config.json, $5
-# profile folder (-profile), empty for the default one. The arguments are
-# the ones the panel starts the server with (services/process.py).
+# profile folder (-profile), empty for the default one, $6 FPS cap. The
+# arguments are the ones the panel starts the server with
+# (services/process.py).
 write_server_unit() {
     local profile_arg=""
     if [ -n "$5" ]; then
@@ -244,13 +246,74 @@ After=network.target
 Type=simple
 User=${ARMA_USER}
 WorkingDirectory=$3
-ExecStart=$3/${ARMA_BINARY} -config $4 -loadSessionSave -maxFPS=${MAX_FPS}${profile_arg}
+ExecStart=$3/${ARMA_BINARY} -config $4 -loadSessionSave -maxFPS=$6${profile_arg}
 Restart=on-failure
 RestartSec=10
 
 [Install]
 WantedBy=multi-user.target
 EOF
+}
+
+# Numbers of the servers added to the config.env $1, in order.
+added_servers() {
+    sed -n 's/^[[:space:]]*SERVER_\([0-9][0-9]*\)_CONFIG[[:space:]]*=.*/\1/p' "$1" | sort -nu
+}
+
+# Writes the systemd units of the servers added to the config.env $1, all
+# running from the install $2.
+write_added_units() {
+    local n config profile fps default_fps
+    default_fps=$(env_value MAX_FPS "$1")
+    for n in $(added_servers "$1"); do
+        config=$(env_value "SERVER_${n}_CONFIG" "$1")
+        profile=$(env_value "SERVER_${n}_PROFILE_ROOT" "$1")
+        fps=$(env_value "SERVER_${n}_MAX_FPS" "$1")
+        if ! valid_path "$config" || ! valid_path "$profile"; then
+            echo -e "      ${RED}Server ${n}: SERVER_${n}_CONFIG or SERVER_${n}_PROFILE_ROOT is missing in $1; its service is left as it is.${NC}"
+            continue
+        fi
+        write_server_unit "arma-server-${n}" "Arma Reforger Dedicated Server ${n}" "$2" "$config" "$profile" \
+            "${fps:-${default_fps:-60}}"
+    done
+}
+
+# Whether a server process runs from the folder $1.
+servers_running_from() {
+    local proc argv0
+    for proc in /proc/[0-9]*; do
+        argv0=$(tr '\0' '\n' 2>/dev/null < "$proc/cmdline" | head -n 1)
+        [ "$(basename -- "${argv0:-none}")" = "$ARMA_BINARY" ] || continue
+        [ "$(readlink "$proc/cwd" 2>/dev/null)" = "$1" ] && return 0
+    done
+    return 1
+}
+
+# Servers added before they shared the first server's install had their own
+# copy of the game, in the folder $1 that also holds the config.json $3 of
+# server $2. Offers to delete the copy, keeping the config.json. Only a
+# folder SteamCMD installed the game in qualifies, and only once no server
+# runs from it.
+remove_old_install() {
+    local dir=$1 number=$2 config=$3 size answer
+    [[ $dir == /?* && $dir != "$ARMA_HOME" ]] || return 0
+    [ -f "$dir/steamapps/appmanifest_${ARMA_APP_ID}.acf" ] || return 0
+    if [ "$config" != "$dir/config.json" ] && [[ $config == "$dir"/* ]]; then
+        echo -e "  ${DIM}Server ${number} no longer uses the copy of the game in ${dir}, which you can delete${NC}"
+        echo -e "  ${DIM}(except its config, ${config}).${NC}"
+        return 0
+    fi
+    if servers_running_from "$dir"; then
+        echo -e "  ${YELLOW}Server ${number} still runs from its own copy of the game in ${dir}.${NC}"
+        echo -e "  Once it's restarted, it runs from the first server's install: run ${YELLOW}sudo bash install.sh --update${NC}"
+        echo -e "  again then to delete that copy."
+        return 0
+    fi
+    size=$(du -sh "$dir" 2>/dev/null | cut -f1)
+    read -p "  Server ${number} no longer uses its copy of the game in ${dir} (${size:-?}). Delete it? Its config.json is kept. [y/N]: " answer
+    [[ "$answer" =~ ^[Yy]$ ]] || return 0
+    find "$dir" -mindepth 1 -maxdepth 1 ! -name config.json -exec rm -rf -- {} +
+    echo -e "  ${GREEN}✓ Deleted; ${dir} only holds config.json now.${NC}"
 }
 
 case "${1:-}" in
@@ -293,7 +356,7 @@ if ! grep -qi "ubuntu" /etc/os-release 2>/dev/null; then
 fi
 
 # ── Disk space check ──────────────────────────────────────────────────────────
-if [[ "$MODE" == "full" || "$MODE" == "add-server" ]]; then
+if [[ "$MODE" == "full" ]]; then
     FREE_GB=$(df / | awk 'NR==2 {printf "%d", $4/1024/1024}')
     if [ "$FREE_GB" -lt 20 ]; then
         echo -e "${RED}ERROR: Not enough disk space.${NC}"
@@ -327,12 +390,39 @@ if [[ "$MODE" == "update" ]]; then
     cp -r "$SCRIPT_DIR/templates"  "$PANEL_DIR_EXISTING/"
     cp -r "$SCRIPT_DIR/static/"*   "$PANEL_DIR_EXISTING/static/"
     chown -R "$EXISTING_USER:$EXISTING_USER" "$PANEL_DIR_EXISTING"
+    PANEL_ENV="$PANEL_DIR_EXISTING/config.env"
+    ARMA_USER="$EXISTING_USER"
+    ARMA_HOME=$(getent passwd "$ARMA_USER" | cut -d: -f6)
+    ARMA_HOME="${ARMA_HOME:-/home/$ARMA_USER}"
+    FIRST_DIR=$(env_value SERVER_DIR "$PANEL_ENV")
+    FIRST_DIR="${FIRST_DIR:-/home/arma/server}"
+    # Every added server runs from the first server's install. The ones added
+    # before that had their own, in SERVER_<n>_DIR, which also held their
+    # config.json (the key is gone after the first update).
+    OLD_INSTALLS=()
+    for n in $(added_servers "$PANEL_ENV"); do
+        OLD_CONFIG=$(env_value "SERVER_${n}_CONFIG" "$PANEL_ENV")
+        for OLD_DIR in "$(env_value "SERVER_${n}_DIR" "$PANEL_ENV")" "$(dirname -- "$OLD_CONFIG")"; do
+            OLD_DIR="${OLD_DIR%/}"
+            if [ -n "$OLD_DIR" ] && [ "$OLD_DIR" != "${FIRST_DIR%/}" ] \
+                && [[ " ${OLD_INSTALLS[*]} " != *"|$OLD_DIR|"* ]]; then
+                OLD_INSTALLS+=("$n|$OLD_DIR|$OLD_CONFIG")
+            fi
+        done
+    done
+    sed -i -E '/^[[:space:]]*SERVER_[0-9]+_DIR[[:space:]]*=/d' "$PANEL_ENV"
+    write_added_units "$PANEL_ENV" "$FIRST_DIR"
+    systemctl daemon-reload
     systemctl restart arma-panel
     echo -e "${GREEN}✓ Panel updated and restarted.${NC}"
     echo ""
+    for old in "${OLD_INSTALLS[@]}"; do
+        IFS='|' read -r n OLD_DIR OLD_CONFIG <<< "$old"
+        remove_old_install "$OLD_DIR" "$n" "$OLD_CONFIG"
+        echo ""
+    done
     # Panels put behind nginx by hand predate PANEL_BEHIND_PROXY. config.env
     # is the user's file, so point the change out rather than making it.
-    PANEL_ENV="$PANEL_DIR_EXISTING/config.env"
     EXISTING_PORT=$(env_value PANEL_PORT "$PANEL_ENV")
     if ! grep -q "^PANEL_BEHIND_PROXY=" "$PANEL_ENV" 2>/dev/null \
         && grep -qs "proxy_pass http://127.0.0.1:${EXISTING_PORT:-8888}" /etc/nginx/sites-enabled/*; then
@@ -360,9 +450,10 @@ if [[ "$MODE" == "update" ]]; then
 fi
 
 # ── ADD-SERVER mode ───────────────────────────────────────────────────────────
-# Another dedicated server next to the first one, in its own folders, with its
-# own systemd unit (arma-server-<n>), managed by the same panel. config.env
-# gets its numbered SERVER_<n>_* keys (arma_panel/servers.py).
+# Another dedicated server next to the first one, running from the same
+# install, with its own config.json, profile folder and systemd unit
+# (arma-server-<n>), managed by the same panel. config.env gets its numbered
+# SERVER_<n>_* keys (arma_panel/servers.py).
 if [[ "$MODE" == "add-server" ]]; then
     PANEL_UNIT="/etc/systemd/system/arma-panel.service"
     if [ ! -f "$PANEL_UNIT" ]; then
@@ -393,18 +484,11 @@ if [[ "$MODE" == "add-server" ]]; then
         echo -e "  Install it first: sudo bash install.sh"
         exit 1
     fi
-    STEAMCMD=$(env_value STEAMCMD "$PANEL_ENV")
-    STEAMCMD="${STEAMCMD:-$ARMA_HOME/steamcmd/steamcmd.sh}"
-    if [ ! -x "$STEAMCMD" ]; then
-        echo -e "${RED}ERROR: SteamCMD not found at ${STEAMCMD}${NC} (STEAMCMD in ${PANEL_ENV})."
-        exit 1
-    fi
 
     # The servers already added, and the number of the new one.
-    NUMBERS=$(sed -n 's/^[[:space:]]*SERVER_\([0-9][0-9]*\)_DIR[[:space:]]*=.*/\1/p' "$PANEL_ENV" | sort -n)
     CONFIGS=("$FIRST_CONFIG")
     LAST=1
-    for n in $NUMBERS; do
+    for n in $(added_servers "$PANEL_ENV"); do
         CONFIGS+=("$(env_value "SERVER_${n}_CONFIG" "$PANEL_ENV")")
         LAST=$n
     done
@@ -454,11 +538,11 @@ if [[ "$MODE" == "add-server" ]]; then
         read -p "  Max FPS cap [60]: " MAX_FPS
         MAX_FPS="${MAX_FPS:-60}"
     done
-    read -p "  Server directory [${ARMA_HOME}/server-${NUMBER}]: " NEW_DIR
+    read -p "  Folder of its config.json [${ARMA_HOME}/server-${NUMBER}]: " NEW_DIR
     NEW_DIR="${NEW_DIR:-$ARMA_HOME/server-${NUMBER}}"
     while ! valid_path "$NEW_DIR" || [ -e "$NEW_DIR/config.json" ]; do
         echo -e "  ${RED}Enter an absolute path without spaces or quotes, of a folder with no config.json yet.${NC}"
-        read -p "  Server directory [${ARMA_HOME}/server-${NUMBER}]: " NEW_DIR
+        read -p "  Folder of its config.json [${ARMA_HOME}/server-${NUMBER}]: " NEW_DIR
         NEW_DIR="${NEW_DIR:-$ARMA_HOME/server-${NUMBER}}"
     done
     NEW_DIR="${NEW_DIR%/}"
@@ -485,7 +569,8 @@ if [[ "$MODE" == "add-server" ]]; then
     echo -e "  Public IP     : ${CYAN}$PUBLIC_IP:$GAME_PORT${NC}"
     echo -e "  Ports         : ${CYAN}game ${GAME_PORT}, A2S ${A2S_PORT}, RCON ${RCON_PORT}${NC}"
     echo -e "  Max players   : ${CYAN}$MAX_PLAYERS${NC}"
-    echo -e "  Server dir    : ${CYAN}$NEW_DIR${NC}"
+    echo -e "  Config        : ${CYAN}$NEW_CONFIG${NC}"
+    echo -e "  Runs from     : ${CYAN}$FIRST_DIR${NC} ${DIM}(the first server's install)${NC}"
     echo -e "  Profile dir   : ${CYAN}$NEW_PROFILE${NC} ${DIM}(logs, saves and mods)${NC}"
     if [ -n "$USE_UFW" ]; then
         echo -e "  Firewall      : ${CYAN}UFW${NC}, allow ${GAME_PORT}/udp and ${A2S_PORT}/udp"
@@ -495,24 +580,20 @@ if [[ "$MODE" == "add-server" ]]; then
     [[ "$CONFIRM" =~ ^[Nn]$ ]] && exit 0
     echo ""
 
-    echo -e "${YELLOW}[1/4] Downloading Arma Reforger Dedicated Server (~15 GB) to ${NEW_DIR}...${NC}"
-    echo -e "      ${DIM}This may take 10–30 minutes depending on your connection.${NC}"
-    download_server "$NEW_DIR"
-    echo -e "      ${GREEN}✓ Server downloaded.${NC}"
-
-    echo -e "${YELLOW}[2/4] Generating config.json and the ${UNIT} service...${NC}"
+    echo -e "${YELLOW}[1/3] Generating config.json and the ${UNIT} service...${NC}"
+    # The panel saves config.json through a file next to it.
+    sudo -u "$ARMA_USER" mkdir -p "$NEW_DIR" "$NEW_PROFILE"
     write_server_config "$NEW_CONFIG"
-    sudo -u "$ARMA_USER" mkdir -p "$NEW_PROFILE"
-    write_server_unit "$UNIT" "Arma Reforger Dedicated Server ${NUMBER}" "$NEW_DIR" "$NEW_CONFIG" "$NEW_PROFILE"
+    write_server_unit "$UNIT" "Arma Reforger Dedicated Server ${NUMBER}" "$FIRST_DIR" "$NEW_CONFIG" "$NEW_PROFILE" \
+        "$MAX_FPS"
     systemctl daemon-reload
     systemctl enable "$UNIT"
     echo -e "      ${GREEN}✓ Done.${NC}"
 
-    echo -e "${YELLOW}[3/4] Adding server ${NUMBER} to the panel's config.env...${NC}"
+    echo -e "${YELLOW}[2/3] Adding server ${NUMBER} to the panel's config.env...${NC}"
     cat >> "$PANEL_ENV" << EOF
 
 # Server ${NUMBER}, added by install.sh --add-server
-SERVER_${NUMBER}_DIR=${NEW_DIR}
 SERVER_${NUMBER}_CONFIG=${NEW_CONFIG}
 SERVER_${NUMBER}_PROFILE_ROOT=${NEW_PROFILE}
 SERVER_${NUMBER}_LOG_DIR=${NEW_PROFILE}/logs
@@ -527,7 +608,7 @@ EOF
         echo -e "      ${GREEN}✓ UFW allows ${GAME_PORT}/udp and ${A2S_PORT}/udp.${NC}"
     fi
 
-    echo -e "${YELLOW}[4/4] Restarting the panel, which reads config.env when it starts...${NC}"
+    echo -e "${YELLOW}[3/3] Restarting the panel, which reads config.env when it starts...${NC}"
     PANEL_RESTARTED=""
     if confirm_panel_restart "Restart the panel now?"; then
         systemctl restart arma-panel
@@ -799,7 +880,7 @@ if [[ "$MODE" == "full" ]]; then
     echo -e "      ${GREEN}✓ config.json generated.${NC}"
 
     # Arma server systemd service
-    write_server_unit arma-server "Arma Reforger Dedicated Server" "$SERVER_DIR" "$SERVER_CONFIG" ""
+    write_server_unit arma-server "Arma Reforger Dedicated Server" "$SERVER_DIR" "$SERVER_CONFIG" "" "$MAX_FPS"
     systemctl daemon-reload
     systemctl enable arma-server
     echo -e "      ${GREEN}✓ Arma server service created.${NC}"
@@ -854,8 +935,10 @@ else
     PANEL_BEHIND_PROXY="false"
 fi
 
-# The servers added with --add-server stay in the new config.env.
-ADDED_SERVERS=$(grep -E '^[[:space:]]*SERVER_[0-9]+_[A-Z_]+[[:space:]]*=' "$PANEL_DIR/config.env" 2>/dev/null || true)
+# The servers added with --add-server stay in the new config.env, without the
+# install folder of their own they had before they shared this one.
+ADDED_SERVERS=$(grep -E '^[[:space:]]*SERVER_[0-9]+_[A-Z_]+[[:space:]]*=' "$PANEL_DIR/config.env" 2>/dev/null \
+    | grep -vE '^[[:space:]]*SERVER_[0-9]+_DIR[[:space:]]*=' || true)
 cat > "$PANEL_DIR/config.env" << EOF
 # bcrypt-hashed admin password. Generated at install time.
 PANEL_PASSWORD_HASH=${PANEL_PASSWORD_HASH}
@@ -875,6 +958,9 @@ if [ -n "$ADDED_SERVERS" ]; then
 fi
 chmod 600 "$PANEL_DIR/config.env"
 chown -R "$ARMA_USER:$ARMA_USER" "$PANEL_DIR"
+if [ -n "$ADDED_SERVERS" ]; then
+    write_added_units "$PANEL_DIR/config.env" "$SERVER_DIR"
+fi
 
 cat > /etc/systemd/system/arma-panel.service << EOF
 [Unit]

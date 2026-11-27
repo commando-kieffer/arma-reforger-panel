@@ -150,6 +150,18 @@ class ServerCapabilitiesTest(AccessTestCase):
         self.assertFalse(user.can(capabilities.READ_SERVER_STATUS))
         self.assertTrue(user.can(capabilities.MANAGE_PANEL_SETTINGS))
 
+    def test_the_update_needs_the_server_menu_on_every_server(self):
+        # Every server runs from the install it replaces.
+        self.log_in(user_with(*capabilities.ALL, servers=("1",)))
+        self.assertEqual(self.call("POST", "/api/servers/1/update").status_code, 403)
+        state = self.client.get("/api/servers/1/update").get_json()
+        self.assertIn("CAN_MAINTAIN_SERVER", state["blocked"])
+        self.assertEqual(state["servers"], ["Server 1"])
+
+        self.log_in(user_with(*capabilities.ALL))
+        state = self.client.get("/api/servers/1/update").get_json()
+        self.assertEqual((state["blocked"], state["servers"]), ("", ["Server 1", "Server 2"]))
+
     def test_only_the_servers_the_user_sees(self):
         self.log_in(user_with(capabilities.READ_SERVER_STATUS, servers=("2",)))
         self.assertEqual(self.client.get("/").headers["Location"], "/servers/2")

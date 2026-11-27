@@ -12,7 +12,6 @@ BASE = os.path.abspath("/home/arma/panel")
 def second(**keys):
     """config.env lines of a complete second server, with `keys` replaced."""
     env = {
-        "SERVER_2_DIR": "/home/arma/server-2",
         "SERVER_2_CONFIG": "/home/arma/server-2/config.json",
         "SERVER_2_PROFILE_ROOT": "/home/arma/.config/ArmaReforger-2",
     }
@@ -42,7 +41,7 @@ class AddedServerTest(unittest.TestCase):
     def test_folders_under_its_profile(self):
         first, added = servers.from_env({"MAX_FPS": "60", **second()}, BASE)
         root = "/home/arma/.config/ArmaReforger-2"
-        self.assertEqual((added.id, added.server_dir), ("2", "/home/arma/server-2"))
+        self.assertEqual((added.id, added.config_path), ("2", "/home/arma/server-2/config.json"))
         self.assertEqual(added.log_dir, os.path.join(root, "logs"))
         self.assertEqual(added.workshop_dir, os.path.join(root, "addons"))
         self.assertEqual(added.profile_dir, os.path.join(root, "profile"))
@@ -54,20 +53,29 @@ class AddedServerTest(unittest.TestCase):
         (_, added) = servers.from_env(second(SERVER_2_LOG_DIR="/var/log/arma-2", SERVER_2_MAX_FPS="30"), BASE)
         self.assertEqual((added.log_dir, added.max_fps), ("/var/log/arma-2", "30"))
 
+    def test_every_server_runs_from_the_first_ones_install(self):
+        env = {"SERVER_DIR": "/srv/arma", **second()}
+        self.assertEqual([s.server_dir for s in servers.from_env(env, BASE)], ["/srv/arma", "/srv/arma"])
+
+    def test_the_install_of_older_added_servers_is_ignored(self):
+        with mock.patch.object(servers.logger, "warning") as warning:
+            first, added = servers.from_env(second(SERVER_2_DIR="/home/arma/server-2"), BASE)
+        self.assertEqual(added.server_dir, first.server_dir)
+        self.assertIn("SERVER_2_DIR", warning.call_args.args[1])
+
     def test_servers_are_sorted_by_number(self):
-        env = {**second(), "SERVER_10_DIR": "/s10", "SERVER_10_CONFIG": "/s10/config.json",
-               "SERVER_10_PROFILE_ROOT": "/p10", "SERVER_3_DIR": "/s3", "SERVER_3_CONFIG": "/s3/config.json",
-               "SERVER_3_PROFILE_ROOT": "/p3"}
+        env = {**second(), "SERVER_10_CONFIG": "/s10/config.json", "SERVER_10_PROFILE_ROOT": "/p10",
+               "SERVER_3_CONFIG": "/s3/config.json", "SERVER_3_PROFILE_ROOT": "/p3"}
         self.assertEqual([s.id for s in servers.from_env(env, BASE)], ["1", "2", "3", "10"])
 
     def test_incomplete_or_overlapping_servers_are_left_out(self):
         cases = {
             "no profile": second(SERVER_2_PROFILE_ROOT=None),
             "no config": second(SERVER_2_CONFIG=None),
-            "relative path": second(SERVER_2_DIR="server-2"),
+            "relative path": second(SERVER_2_CONFIG="server-2/config.json"),
             "first server's config": second(SERVER_2_CONFIG="/home/arma/server/config.json"),
-            "first server's mods": second(SERVER_2_WORKSHOP_DIR="/home/arma/.config/ArmaReforger/addons"),
-            "first server's install": second(SERVER_2_DIR="/home/arma/server/"),
+            "first server's mods": second(SERVER_2_WORKSHOP_DIR="/home/arma/.config/ArmaReforger/addons/"),
+            "first server's profile": second(SERVER_2_PROFILE_ROOT="/home/arma/.config/ArmaReforger"),
         }
         for case, env in cases.items():
             with self.subTest(case), mock.patch.object(servers.logger, "error") as error:

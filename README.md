@@ -20,7 +20,7 @@ A lightweight, self-hosted web panel for managing your **Arma Reforger dedicated
 - **Mod sets** — Keep several named mod lists and pick the one the server loads at its next start; add, remove or import Workshop mods in each, and delete downloaded mods from the server's disk
 - **Config editor** — Edit server name, scenario, passwords, max players, server browser visibility and crossplay without touching the filesystem; changes in any card are saved together from a bar at the bottom of the page
 - **config.json editor** — Edit the whole `config.json` for the settings the cards don't cover (ACE settings, for example), checked as you type before it can be saved
-- **Several servers** — Run more than one server on the machine, each in its own tab of the panel; `install.sh --add-server` installs the next one
+- **Several servers** — Run more than one server on the machine from the same install, each in its own tab of the panel; `install.sh --add-server` adds the next one
 - **Users** — Log in with your own login system (OAuth2, e.g. a XenForo forum) besides the root password, with capabilities set by root for each user and each server
 - **PWA support** — Installable as a native app on Android and iOS
 - **English and French** — Switch the interface language from the panel header or the login screen
@@ -95,6 +95,8 @@ sudo bash install.sh --update
 
 This copies updated panel files and restarts the service. Your `config.env`, `login-providers.json` and `users.json` are preserved.
 
+Servers added with an earlier `--add-server` had their own copy of the game. The update makes them run from the first server's install from their next start, and offers to delete that copy (keeping their `config.json`) once no server runs from it.
+
 A server started with the panel's Start button belongs to the panel's systemd service, so restarting the panel stops it. When such a server is running, the update lists it and asks before changing anything; servers started with `systemctl start arma-server` aren't affected.
 
 ---
@@ -107,7 +109,7 @@ With the first server and the panel installed (option A or B):
 sudo bash install.sh --add-server
 ```
 
-The installer asks for the new server's name, passwords, max players, ports (the next free ones are suggested, and the ones the other servers use are refused), public IP and FPS cap. It then downloads the server to `/home/arma/server-<n>`, writes its `config.json` and an `arma-server-<n>` systemd service, adds it to `config.env` and restarts the panel, which shows it in a tab of its own. If UFW is on, it offers to allow the new game and A2S ports. Run it again for a third server. See [Several servers](#several-servers).
+The installer asks for the new server's name, passwords, max players, ports (the next free ones are suggested, and the ones the other servers use are refused), public IP and FPS cap. Nothing is downloaded: the new server runs from the first server's install. The installer writes its `config.json` in `/home/arma/server-<n>` and an `arma-server-<n>` systemd service, adds it to `config.env` and restarts the panel, which shows it in a tab of its own. If UFW is on, it offers to allow the new game and A2S ports. Run it again for a third server. See [Several servers](#several-servers).
 
 ---
 
@@ -144,7 +146,7 @@ MAX_FPS=60
 STEAMCMD=/home/arma/steamcmd/steamcmd.sh
 ```
 
-These keys describe the first server. The servers added with `install.sh --add-server` have numbered keys (`SERVER_2_DIR`, ...), see [Several servers](#several-servers).
+These keys describe the first server. The servers added with `install.sh --add-server` have numbered keys (`SERVER_2_CONFIG`, ...), see [Several servers](#several-servers).
 
 After editing, restart the panel:
 ```bash
@@ -174,7 +176,7 @@ Each row starts with the player's number in the server's `#players` list, which 
 
 The server icon in the header opens the **Server maintenance** menu of the server shown, which holds the actions that can leave it unavailable for a while. Each one asks for confirmation, naming the server.
 
-**Update the server** runs SteamCMD as the installer does (`+force_install_dir <SERVER_DIR> +login anonymous +app_update 1874900 +quit`), with its output shown live. The server has to be stopped first, and can't be started until the update has ended. The update counts as done only when SteamCMD prints its success line for the app (`Success! App '1874900' fully installed.` or `... already up to date.`); the installed build before and after is read from `steamapps/appmanifest_1874900.acf` in the server directory. **Verify every installed file** adds `validate`, which also downloads again any damaged file but takes longer. SteamCMD is looked for at `STEAMCMD` in `config.env` (default `/home/arma/steamcmd/steamcmd.sh`, where the installer puts it). An update still running after 2 hours is stopped. Every server has its own install, but they share SteamCMD, which can't run twice: one update runs at a time, whichever the server. Mods aren't updated here: the server downloads their updates when it starts.
+**Update the server** runs SteamCMD as the installer does (`+force_install_dir <SERVER_DIR> +login anonymous +app_update 1874900 +quit`), with its output shown live. Every server runs from this install, so they all have to be stopped first, none can be started until the update has ended, and starting it needs `CAN_MAINTAIN_SERVER` on every server. The update counts as done only when SteamCMD prints its success line for the app (`Success! App '1874900' fully installed.` or `... already up to date.`); the installed build before and after is read from `steamapps/appmanifest_1874900.acf` in the server directory. **Verify every installed file** adds `validate`, which also downloads again any damaged file but takes longer. SteamCMD is looked for at `STEAMCMD` in `config.env` (default `/home/arma/steamcmd/steamcmd.sh`, where the installer puts it). An update still running after 2 hours is stopped. Mods aren't updated here: the server downloads their updates when it starts.
 
 When the server stops responding, **Force stop** sends SIGINT to every process of this server, then SIGKILL to the ones still there after 10 seconds. The game may not get to save, so it's only for when Stop doesn't work. If the server was started by its systemd service (`arma-server`, or `arma-server-<n>` for an added server), which restarts it after a crash, the service may start it again within 10 seconds: `sudo systemctl stop arma-server` keeps it stopped.
 
@@ -183,7 +185,6 @@ When the server stops responding, **Force stop** sends SIGINT to every process o
 Each server added with `install.sh --add-server` gets a number, from 2, and its keys in `config.env`:
 
 ```env
-SERVER_2_DIR=/home/arma/server-2
 SERVER_2_CONFIG=/home/arma/server-2/config.json
 SERVER_2_PROFILE_ROOT=/home/arma/.config/ArmaReforger-2
 SERVER_2_LOG_DIR=/home/arma/.config/ArmaReforger-2/logs
@@ -192,7 +193,8 @@ SERVER_2_PROFILE_DIR=/home/arma/.config/ArmaReforger-2/profile
 SERVER_2_MAX_FPS=60
 ```
 
-- **Its own folders.** Two servers running as the same user would write their logs, saves and downloaded mods to the same `~/.config/ArmaReforger`. An added server is started with `-profile <SERVER_n_PROFILE_ROOT>`, by its systemd unit and by the panel alike, so they go to their own folder. `LOG_DIR`, `WORKSHOP_DIR` and `PROFILE_DIR` default to its `logs`, `addons` and `profile` folders. It also has its own install, so updating one server doesn't stop the other. The panel leaves out (and logs) a server whose keys are missing or that shares any of these folders with another one.
+- **The same install.** Every server runs from `SERVER_DIR`, with its own `config.json`. A game update is for all of them at once (see the Server menu above).
+- **Its own folders.** Two servers running as the same user would write their logs, saves and downloaded mods to the same `~/.config/ArmaReforger`. An added server is started with `-profile <SERVER_n_PROFILE_ROOT>`, by its systemd unit and by the panel alike, so they go to their own folder. `LOG_DIR`, `WORKSHOP_DIR` and `PROFILE_DIR` default to its `logs`, `addons` and `profile` folders. The panel leaves out (and logs) a server whose keys are missing or that shares its `config.json` or any of these folders with another one.
 - **Its own panel data.** Its mod sets, `config.json` backups and scenario list are in `servers/<n>/` in the panel directory; the first server's stay where they've always been.
 - **Its own ports.** The game, A2S and RCON ports of every server must differ. The config.json editor refuses a port another server of the machine uses.
 - **Its own tab.** The panel shows a tab per server the user can see, with a dot for its state (online, offline, updating). `/` opens the server viewed last. Each server has its own page, `/servers/<n>`, and its own API under `/api/servers/<n>/`.

@@ -1,17 +1,19 @@
-"""Start, stop, restart and force stop a dedicated server, and update it
-with SteamCMD."""
+"""Start, stop, restart and force stop a dedicated server, and update the
+install every server runs from with SteamCMD."""
 
 import time
 
 from flask import Blueprint, jsonify, request
 
+from .. import config
 from ..capabilities import CONTROL_SERVER, MAINTAIN_SERVER
 from ..i18n import t, tn
 from ..log import logger
-from ..security import csrf_protected, requires
+from ..security import csrf_protected, current_user, requires
 from ..services import server_update
 from ..services.process import force_stop, get_server_pid, is_running, start_server, stop_server
 from ..services.server_config import ChangeRejected
+from .pages import server_label
 
 bp = Blueprint("server", __name__, url_prefix="/api/servers/<server:server>")
 
@@ -56,7 +58,7 @@ def restart(server):
 def _start(server):
     """Start the server, unless SteamCMD is replacing its files."""
     try:
-        with server_update.no_update_running(server):
+        with server_update.no_update_running():
             start_server(server)
         return jsonify({"ok": True})
     except ChangeRejected as e:
@@ -89,12 +91,37 @@ def force_stop_server(server):
     return jsonify({"ok": True, "message": message})
 
 
+# The update replaces the files of every server, and none of them can start
+# until it ends: it needs the capability on every server, not only on the
+# one whose menu it's started from.
+
+def _may_update():
+    user = current_user()
+    return all(user.can(MAINTAIN_SERVER, server=server.id) for server in config.SERVERS)
+
+
+def _running_servers():
+    return [server_label(server) for server in config.SERVERS if is_running(server)]
+
+
 @bp.get("/update")
 @requires(MAINTAIN_SERVER)
 def update_state(server):
-    """The update in progress or the last one, and the installed build."""
-    return jsonify({"ok": True, **server_update.state(server), "installed": server_update.installed_build(server),
-                    "server_running": is_running(server)})
+    """The update in progress or the last one, the installed build, and why
+    an update can't be started now ("blocked", empty when it can). "servers"
+    names every server the update is for."""
+    allowed = _may_update()
+    running = _running_servers() if allowed else []
+    if not allowed:
+        blocked = t("update.needs_every_server")
+    elif running:
+        blocked = (t("update.stop_first") if len(config.SERVERS) == 1
+                   else t("update.stop_servers", servers=", ".join(running)))
+    else:
+        blocked = ""
+    return jsonify({"ok": True, **server_update.state(), "installed": server_update.installed_build(),
+                    "blocked": blocked,
+                    "servers": [server_label(s) for s in config.SERVERS] if allowed else [server_label(server)]})
 
 
 @bp.post("/update")
@@ -102,9 +129,11 @@ def update_state(server):
 @csrf_protected
 def update(server):
     """{"validate": bool}: also check every installed file (slower)."""
+    if not _may_update():
+        return jsonify({"ok": False, "error": t("update.needs_every_server")}), 403
     validate = (request.get_json(silent=True) or {}).get("validate") is True
     try:
-        server_update.start(server, validate, lambda: is_running(server))
+        server_update.start(validate, _running_servers)
     except ChangeRejected as e:
         return jsonify({"ok": False, "error": str(e)}), 409
     return jsonify({"ok": True})

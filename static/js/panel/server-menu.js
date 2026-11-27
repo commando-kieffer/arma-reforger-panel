@@ -1,6 +1,7 @@
-// Server menu, opened from the header: updating the server with SteamCMD,
-// and force stop for a server that a normal stop doesn't reach. Both can
-// leave the server unavailable for a while, so they're kept off the page.
+// Server menu, opened from the header: updating the server install with
+// SteamCMD, and force stop for a server that a normal stop doesn't reach.
+// Both can leave the server unavailable for a while, so they're kept off the
+// page.
 
 import { locale, t } from '../i18n.js';
 import { postJson, serverApi } from './api.js';
@@ -15,6 +16,8 @@ const $ = id => document.getElementById(id);
 let timer = null;
 // Whether the last state seen had an update running, to report its end once.
 let wasRunning = false;
+// The servers the update is for: every server runs from the same install.
+let updatedServers = [];
 
 function fmtDate(epochSeconds) {
   return new Date(epochSeconds * 1000).toLocaleString(locale);
@@ -47,8 +50,9 @@ function render(d) {
     })
     : t('update.not_installed');
 
-  const blocked = d.running ? '' : d.server_running ? t('update.stop_first') : '';
-  $('btn-update').disabled = d.running || d.server_running;
+  updatedServers = d.servers;
+  const blocked = d.running ? '' : d.blocked;
+  $('btn-update').disabled = d.running || Boolean(d.blocked);
   $('update-validate').disabled = d.running;
   $('update-blocked').textContent = blocked;
   $('update-blocked').hidden = !blocked;
@@ -89,7 +93,10 @@ async function refresh() {
 }
 
 async function startUpdate() {
-  if (!confirm(t('update.confirm', { server: server.name }))) return;
+  const question = updatedServers.length > 1
+    ? t('update.confirm_shared', { servers: updatedServers.join(', ') })
+    : t('update.confirm', { server: server.name });
+  if (!confirm(question)) return;
   $('btn-update').disabled = true;
   try {
     const d = await (await postJson(serverApi('/update'), { validate: $('update-validate').checked })).json();

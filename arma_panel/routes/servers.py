@@ -17,6 +17,6 @@ def list_servers():
     the user can read, the first one first."""
     return jsonify({"ok": True, "servers": [
         {"id": server.id, "name": server_label(server), "running": is_running(server),
-         "updating": server_update.is_running(server)}
+         "updating": server_update.is_running()}
         for server in visible_servers()
     ]})

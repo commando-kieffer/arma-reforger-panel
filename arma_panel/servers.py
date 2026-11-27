@@ -4,7 +4,6 @@ The first server uses the keys the panel has always had (SERVER_DIR,
 SERVER_CONFIG, LOG_DIR, WORKSHOP_DIR, PROFILE_DIR, MAX_FPS). install.sh
 --add-server adds the others with numbered keys:
 
-    SERVER_2_DIR=/home/arma/server-2
     SERVER_2_CONFIG=/home/arma/server-2/config.json
     SERVER_2_PROFILE_ROOT=/home/arma/.config/ArmaReforger-2
     SERVER_2_LOG_DIR=...       (default: <PROFILE_ROOT>/logs)
@@ -12,10 +11,11 @@ SERVER_CONFIG, LOG_DIR, WORKSHOP_DIR, PROFILE_DIR, MAX_FPS). install.sh
     SERVER_2_PROFILE_DIR=...   (default: <PROFILE_ROOT>/profile)
     SERVER_2_MAX_FPS=60        (default: MAX_FPS)
 
-Two servers running as the same user would share their logs, saves and
-downloaded mods, so every added server is started with -profile
-<PROFILE_ROOT>, and no folder can be shared with another server. A server
-whose keys are incomplete or overlap another one is left out and logged.
+Every server runs from the same install, SERVER_DIR. Two servers running as
+the same user would also share their logs, saves and downloaded mods, so
+every added server is started with -profile <PROFILE_ROOT>, and none of
+those folders can be shared with another server. A server whose keys are
+incomplete or overlap another one is left out and logged.
 
 Each server also has its own panel data (mod sets, config.json backups,
 scenario cache): the first one in the panel directory, where it has always
@@ -31,7 +31,9 @@ from .log import logger
 FIRST_ID = "1"
 FIRST_UNIT = "arma-server.service"
 
-_NUMBERED_DIR_RE = re.compile(r"^SERVER_([1-9][0-9]?)_DIR$")
+_NUMBERED_RE = re.compile(r"^SERVER_([1-9][0-9]?)_(CONFIG|PROFILE_ROOT|LOG_DIR|WORKSHOP_DIR|PROFILE_DIR|MAX_FPS)$")
+# Servers added before they shared the install had their own.
+_OLD_DIR_RE = re.compile(r"^SERVER_[1-9][0-9]?_DIR$")
 
 
 @dataclass(frozen=True)
@@ -64,11 +66,16 @@ class Server:
 
 def from_env(env, base_dir):
     """The servers config.env describes, the first one first."""
-    servers = [_first(env, base_dir)]
-    numbers = sorted({int(m.group(1)) for key in env if (m := _NUMBERED_DIR_RE.match(key))} - {1})
+    first = _first(env, base_dir)
+    servers = [first]
+    old_dirs = sorted(key for key in env if _OLD_DIR_RE.match(key))
+    if old_dirs:
+        logger.warning("%s in config.env no longer used: every server runs from SERVER_DIR %s",
+                       ", ".join(old_dirs), first.server_dir)
+    numbers = sorted({int(m.group(1)) for key in env if (m := _NUMBERED_RE.match(key))} - {1})
     for number in numbers:
         try:
-            server = _numbered(env, base_dir, number)
+            server = _numbered(env, base_dir, number, first.server_dir)
             _check_separate(server, servers)
         except ValueError as e:
             logger.error("server %d of config.env left out: %s", number, e)
@@ -99,7 +106,7 @@ def _first(env, base_dir):
     )
 
 
-def _numbered(env, base_dir, number):
+def _numbered(env, base_dir, number, server_dir):
     prefix = f"SERVER_{number}_"
 
     def path(name, default=None):
@@ -113,7 +120,7 @@ def _numbered(env, base_dir, number):
     root = path("PROFILE_ROOT")
     return Server(
         id=str(number),
-        server_dir=path("DIR"),
+        server_dir=server_dir,
         config_path=path("CONFIG"),
         log_dir=path("LOG_DIR", os.path.join(root, "logs")),
         workshop_dir=path("WORKSHOP_DIR", os.path.join(root, "addons")),
@@ -125,9 +132,9 @@ def _numbered(env, base_dir, number):
     )
 
 
-# Folders two servers can't share: the install SteamCMD updates, the config
-# the panel edits, and the folders the server writes to.
-_SEPARATE = ("server_dir", "config_path", "log_dir", "workshop_dir", "profile_dir")
+# What two servers can't share: the config the panel edits, and the folders
+# the server writes to.
+_SEPARATE = ("config_path", "log_dir", "workshop_dir", "profile_dir")
 
 
 def _check_separate(server, others):
