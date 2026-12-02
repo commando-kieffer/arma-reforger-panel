@@ -1,8 +1,6 @@
 # Arma Reforger Server Management Panel
 
-A lightweight, self-hosted web panel for managing your **Arma Reforger dedicated server** on Linux. The all-in-one installer sets up everything from scratch — SteamCMD, the game server, and the panel — on a clean Ubuntu VPS.
-
-> **Live demo:** [demoarma.mateuszgolebiewski.pl](https://demoarma.mateuszgolebiewski.pl) — password: `demo`
+A lightweight, self-hosted web panel for managing your **Arma Reforger dedicated servers** on Linux. The all-in-one installer sets up everything from scratch — SteamCMD, the game server, and the panel — on a clean Ubuntu machine, and can add further servers to the same panel.
 
 ---
 
@@ -42,12 +40,12 @@ A lightweight, self-hosted web panel for managing your **Arma Reforger dedicated
 
 ## Installation
 
-### Option A — Full install (recommended for a fresh VPS)
+### Option A — Full install (recommended for a fresh machine)
 
 Sets up everything: SteamCMD, Arma Reforger Dedicated Server, and the management panel.
 
 ```bash
-git clone https://github.com/mateuszgolebiewski-code/arma-reforger-panel.git
+git clone git@github.com:commando-kieffer/arma-reforger-panel.git
 cd arma-reforger-panel
 sudo bash install.sh
 ```
@@ -75,7 +73,7 @@ The generated `config.json` enables RCON on `127.0.0.1` with a random password, 
 If you already have Arma Reforger server running and only want the web panel:
 
 ```bash
-git clone https://github.com/mateuszgolebiewski-code/arma-reforger-panel.git
+git clone git@github.com:commando-kieffer/arma-reforger-panel.git
 cd arma-reforger-panel
 sudo bash install.sh --panel-only
 ```
@@ -198,10 +196,10 @@ SERVER_2_MAX_FPS=60
 - **Its own panel data.** Its mod sets, `config.json` backups and scenario list are in `servers/<n>/` in the panel directory; the first server's stay where they've always been.
 - **Priority to the first server.** `install.sh` writes a drop-in, `priority.conf`, next to each server's systemd service, which applies from the server's next start:
   - When the CPU is short, the first server gets ten times the share of an added one (`CPUWeight`).
-  - The added servers never run on one CPU core, kept for the first server (`AllowedCPUs`). It's the fastest core, as the kernel rates them: by AMD's preferred-core ranking, the firmware's performance rating (CPPC), then the top frequency, the first one that tells cores apart. When they're all equal, as on most VPS, it's a core other than CPU 0, which handles more of the kernel's own work. Its hyperthreads are kept with it. The first server isn't pinned to it: Linux decides where its threads run, and it can use every core.
+  - The added servers never run on one CPU core, kept for the first server (`AllowedCPUs`). It's the fastest core, as the kernel rates them: by AMD's preferred-core ranking, the firmware's performance rating (CPPC), then the top frequency, the first one that tells cores apart. When they're all equal, as on most virtual machines, it's a core other than CPU 0, which handles more of the kernel's own work. Its hyperthreads are kept with it. The first server isn't pinned to it: Linux decides where its threads run, and it can use every core.
   - When memory runs out, the kernel kills an added server first (`OOMScoreAdjust`).
 
-  To keep another core, set `RESERVED_CPU` in `config.env` to one of its CPU numbers (`auto` for the fastest), and run `sudo bash install.sh --update`, which also picks the core again after a change of CPU or VPS size.
+  To keep another core, set `RESERVED_CPU` in `config.env` to one of its CPU numbers (`auto` for the fastest), and run `sudo bash install.sh --update`, which also picks the core again after a change of CPU or of virtual machine size.
 - **Its own ports.** The game, A2S and RCON ports of every server must differ. The config.json editor refuses a port another server of the machine uses.
 - **Its own tab.** The panel shows a tab per server the user can see, with a dot for its state (online, offline, updating). `/` opens the server viewed last. Each server has its own page, `/servers/<n>`, and its own API under `/api/servers/<n>/`.
 - **Its own processes.** The panel tells servers apart by the `-config` argument of their processes. A server process started without `-config` only counts when the panel has a single server.
@@ -425,7 +423,7 @@ The panel includes mission IDs for all RHS — Status Quo scenarios. They appear
 
 ## Contributing
 
-Pull requests and issues are welcome. Open an issue on GitHub if you run into problems or want to suggest a feature.
+Pull requests and issues are welcome on [commando-kieffer/arma-reforger-panel](https://github.com/commando-kieffer/arma-reforger-panel). Open an issue if you run into problems or want to suggest a feature.
 
 ---
 
@@ -435,4 +433,4 @@ MIT — free to use, modify and distribute.
 
 ---
 
-*Built by [Mateusz Gołębiewski](https://mateuszgolebiewski.pl)*
+*Maintained by [Commando Kieffer](https://github.com/commando-kieffer). Originally based on the panel by [Mateusz Gołębiewski](https://mateuszgolebiewski.pl).*
